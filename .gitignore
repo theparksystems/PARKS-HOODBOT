@@ -1,0 +1,11 @@
+node_modules/
+.env
+.env.*
+!.env.example
+data/
+.data/
+*.log
+.mcp-token.json
+.mcp-pending.json
+state.json
+.DS_Store

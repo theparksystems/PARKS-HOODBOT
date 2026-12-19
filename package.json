@@ -1,0 +1,22 @@
+{
+  "dependencies": {},
+  "description": "PARKS HOODBOT: free paper trading platform with a deterministic engine, risk fences, soft exits, an honest backtest, and optional Gemini explanations. Placeholder EMA crossover, no proven edge, no real orders.",
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "name": "parks-hoodbot",
+  "private": false,
+  "scripts": {
+    "check": "node --check server.mjs && node --check src/config.mjs && node --check src/mcp.mjs && node --check src/research.mjs && node --check src/strategy.mjs && node --check src/orders.mjs && node --check src/platform.mjs && node --check src/model.mjs && node --check test/smoke.mjs && node --check test/platform.mjs",
+    "start": "node server.mjs",
+    "test": "node test/smoke.mjs && node test/platform.mjs"
+  },
+  "type": "module",
+  "version": "1.02",
+  "homepage": "https://github.com/theparksystems/PARKS-HOODBOT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/theparksystems/PARKS-HOODBOT.git"
+  }
+}

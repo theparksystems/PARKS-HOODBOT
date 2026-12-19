@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="PARKS HOODBOT is a free paper trading platform with a placeholder EMA crossover, risk fences, soft exits, an honest backtest, and optional model explanations.">
+<title>PARKS HOODBOT · Paper trading platform</title>
+<style>
+*{box-sizing:border-box}
+html,body{overflow-x:clip}
+body{font-family:Helvetica,Arial,sans-serif;background:#f4f1ea;color:#111;margin:0;padding:0 24px 48px}
+.wrap{max-width:1180px;margin:0 auto;min-width:0}
+.skip{position:absolute;left:12px;top:-60px;background:#111;color:#fff;padding:12px;z-index:100}
+.skip:focus{top:12px}
+:focus-visible{outline:4px solid #005fcc;outline-offset:2px}
+header{border-bottom:6px solid #111;padding:28px 0 18px;position:relative}
+.kicker{font-size:13px;font-weight:700;letter-spacing:3px;text-transform:uppercase}
+h1{font-size:88px;line-height:.9;margin:8px 0;letter-spacing:-4px;text-transform:uppercase}
+h1 .red{color:#c8102e}.dot{width:54px;height:54px;background:#c8102e;border-radius:50%;position:absolute;right:0;top:34px}
+.rule{height:3px;background:#111;margin:14px 0}.sub{font-size:18px;font-weight:700;max-width:680px;line-height:1.4}
+body.unlocked h1{font-size:40px;letter-spacing:-2px}body.unlocked header{padding:14px 0 8px}
+body.unlocked .sub,body.unlocked .rule{display:none}body.unlocked .dot{width:26px;height:26px;top:16px}
+.card{border-top:6px solid #111;padding:20px 0 24px;min-width:0}
+.card h2{font-size:32px;margin:0 0 8px;letter-spacing:-1px;text-transform:uppercase;line-height:1}
+.card h3{font-size:13px;letter-spacing:2px;text-transform:uppercase;margin:18px 0 8px}
+.lede{font-size:15px;line-height:1.55;max-width:700px;margin:0 0 14px}
+.small{font-size:13px;color:#333;line-height:1.55;overflow-wrap:anywhere}
+button{background:#111;color:#fff;border:0;padding:13px 18px;font:inherit;font-weight:700;cursor:pointer;text-transform:uppercase;letter-spacing:1px;min-height:48px}
+button.red{background:#c8102e}button.ghost{background:transparent;color:#111;border:3px solid #111}
+button:disabled{opacity:.42;cursor:not-allowed}
+label{display:block;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-top:10px}
+input,textarea,select{padding:12px;border:3px solid #111;width:100%;margin:6px 0;background:#fff;color:#111;font:inherit;min-width:0;border-radius:0}
+details{margin:10px 0}summary{cursor:pointer;font-weight:700;padding:8px 0}
+a{color:#b20d29;font-weight:700}
+code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+pre{background:#111;color:#f4f1ea;padding:14px;overflow:auto;line-height:1.55;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.locked{display:none!important}
+.truth{background:#c8102e;color:#fff;padding:16px 18px;margin:18px 0;line-height:1.55}
+.truth strong{display:block;font-size:20px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}
+.login-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:36px;align-items:start}
+.login-box{border:3px solid #111;background:#fff;padding:20px}
+.login-box h2{font-size:28px;margin:0;text-transform:uppercase}
+.login-box button{width:100%;margin-top:8px}
+.promise-grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#111;border:1px solid #111;margin:16px 0}
+.promise-grid>div{background:#fff;padding:15px;min-width:0;line-height:1.5}
+.promise-grid b{display:block;text-transform:uppercase;letter-spacing:1px;font-size:12px;margin-bottom:5px}
+.error{border:3px solid #c8102e;background:#fff;padding:13px 15px;line-height:1.55;margin:12px 0;overflow-wrap:anywhere}
+.notice{border-left:8px solid #111;background:#fff;padding:13px 15px;line-height:1.55;margin:12px 0;overflow-wrap:anywhere}
+.stickybar{position:sticky;top:0;z-index:50;background:#f4f1ea;border-bottom:4px solid #111}
+.tabs{display:flex;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:1 1 auto;min-width:max-content;background:transparent;color:#111;padding:14px 10px 11px;font-size:13px;letter-spacing:1px;border-bottom:6px solid transparent;min-height:52px}
+.tabs button.active{color:#b20d29;border-bottom-color:#c8102e}
+.strip{display:flex;align-items:center;gap:10px;background:#111;color:#f4f1ea;padding:7px 10px;font-size:12px;font-weight:700;letter-spacing:.5px;text-transform:uppercase}
+.strip .live-dot{flex:none;width:10px;height:10px;border-radius:50%;background:#2ecc71}
+.strip .live-dot.off{background:#ff5a4e}
+#stripText{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.35}
+#stripKill{flex:none;min-height:38px;padding:7px 12px;font-size:11px;background:#c8102e}
+.tabpage{display:none}.tabpage.show{display:block}
+.hero{background:#111;color:#f4f1ea;padding:22px 20px;margin:18px 0 0;border-top:8px solid #c8102e}
+.hero .kicker{color:#bbb}
+.hero .state{font-size:64px;line-height:.95;font-weight:800;letter-spacing:-3px;text-transform:uppercase;margin:6px 0}
+.hero .state .red{color:#ff4057}
+.hero p{margin:8px 0 0;line-height:1.55;font-size:15px;max-width:760px;overflow-wrap:anywhere}
+.hero .paperline{border-top:1px solid #555;margin-top:16px;padding-top:13px;font-weight:700}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.btnrow button{flex:1;min-width:170px}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:#111;border:1px solid #111;margin:14px 0}
+.step{background:#fff;padding:15px;min-width:0;line-height:1.5}
+.step .num{font-size:34px;font-weight:800;line-height:1}
+.step.done .num{color:#0a7a3d}.step.current{box-shadow:inset 0 0 0 4px #c8102e}.step.current .num{color:#c8102e}
+.step b{display:block;text-transform:uppercase;letter-spacing:.5px;margin:8px 0 4px}
+.step button{width:100%;margin-top:10px;padding:9px;min-height:44px;font-size:12px}
+.pos{border:3px solid #111;background:#fff;padding:16px;margin:12px 0;min-width:0}
+.pos-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.pos-sym{font-size:44px;font-weight:800;letter-spacing:-2px;line-height:1;overflow-wrap:anywhere}
+.tag{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;background:#111;color:#f4f1ea;padding:4px 8px}
+.tag.red{background:#c8102e;color:#fff}.tag.green{background:#0a7a3d;color:#fff}
+.pos-why{line-height:1.55;margin:10px 0 0;font-size:15px;overflow-wrap:anywhere}
+.levels{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#111;border:1px solid #111;margin-top:14px}
+.levels>div{background:#f4f1ea;padding:10px;min-width:0}
+.k{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#555}
+.v{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:2px;overflow-wrap:anywhere}
+.scale{position:relative;height:8px;background:#111;margin:18px 4px 6px}
+.scale .entry-mark{position:absolute;top:-6px;width:4px;height:20px;background:#c8102e}
+.scale-labels{display:flex;justify-content:space-between;gap:8px;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#555}
+.empty{border:3px dashed #111;padding:16px;line-height:1.55;margin:12px 0;background:rgba(255,255,255,.35)}
+.empty b{text-transform:uppercase}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 28px}.grid2>div{min-width:0}
+.fences{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:#111;border:1px solid #111}
+.fences>div{background:#fff;padding:14px 12px;min-width:0}
+.fences .v{font-size:26px}.fences .note{font-size:12px;line-height:1.45;color:#333;margin-top:4px}
+.proof{background:#111;color:#f4f1ea;padding:22px 20px;margin:6px 0 0}
+.proof h2{font-size:52px;letter-spacing:-2px;text-transform:uppercase;margin:0;line-height:.95}
+.proof h2 span{color:#ff4057}.proof p{line-height:1.6;max-width:760px}
+.proof .fences{background:#444;border-color:#444;margin:16px 0}.proof .fences>div{background:#181818}
+.proof .k{color:#aaa}.proof .note{color:#ccc}
+.item{border-bottom:1px solid #111;padding:11px 0;line-height:1.5;overflow-wrap:anywhere}
+.item b{text-transform:uppercase;letter-spacing:.5px}
+.read{display:grid;grid-template-columns:150px 1fr auto;gap:14px;align-items:start;border-bottom:1px solid #111;padding:13px 0;min-width:0}
+.read .sym{font-size:25px;font-weight:800;overflow-wrap:anywhere}
+.read .vals{font-size:12px;color:#444;margin-top:4px;font-variant-numeric:tabular-nums;line-height:1.5}
+#messages{display:flex;flex-direction:column;gap:12px;margin:16px 0}
+.msg{max-width:86%;padding:13px 15px;line-height:1.6;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.msg .who{display:block;font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin-bottom:6px}
+.msg.you{align-self:flex-end;background:#111;color:#f4f1ea}
+.msg.bot{align-self:flex-start;background:#fff;border:3px solid #111}
+.msg.err{align-self:flex-start;background:#fff;border:3px solid #c8102e}
+.msg .local{display:block;margin-top:12px;padding:10px;background:#f4f1ea;border-left:6px solid #c8102e;white-space:normal}
+.msg .mode{display:block;margin-top:10px;padding-top:8px;border-top:1px solid #ccc;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#555;white-space:normal;line-height:1.5}
+.starters{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.starters button{background:transparent;color:#111;border:2px solid #111;text-transform:none;letter-spacing:0;font-weight:700;min-height:44px;padding:9px 13px;font-size:14px;text-align:left}
+.starters button:hover{background:#111;color:#f4f1ea}
+.composer{border-top:4px solid #111;padding-top:12px;margin-top:6px}
+.composer textarea{font-size:16px;resize:vertical}
+#chatBtn{background:#c8102e;width:100%;font-size:15px}
+#modelLine{font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#444;line-height:1.6}
+.formgrid{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:10px;align-items:end}
+.formgrid button{margin:6px 0;min-width:150px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.chips button{min-height:40px;padding:7px 12px;background:#fff;color:#111;border:2px solid #111}
+.terminal{background:#0d0d0d;color:#f4f1ea;margin:18px 0 0;padding:18px;border-top:8px solid #c8102e;min-width:0}
+.terminal h2{font-size:40px;margin:0;letter-spacing:-2px;text-transform:uppercase;line-height:.95}
+.terminal h2 span{color:#ff4057}
+.term-head{display:flex;justify-content:space-between;align-items:baseline;gap:14px;flex-wrap:wrap}
+.bigprice{font-size:38px;font-weight:800;font-variant-numeric:tabular-nums}
+#chart{width:100%;height:400px;display:block;background:#111;margin-top:14px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-top:9px}
+.swatch{display:inline-block;width:24px;height:4px;vertical-align:middle;margin-right:6px;background:#f4f1ea}
+.swatch.fast{background:#ff4057}.swatch.slow{background:#8f9aa3}
+.quant{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:#444;border:1px solid #444;margin-top:14px}
+.quant>div{background:#141414;padding:10px;min-width:0}.quant .k{color:#aaa}.quant .v{font-size:17px}
+.status-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#111;border:1px solid #111}
+.status-grid>div{background:#fff;padding:12px;min-width:0}
+.status-grid .v{font-size:15px;line-height:1.45}
+.danger{border:3px solid #c8102e;padding:16px;margin:14px 0;background:#fff}
+.danger h3{margin-top:0;color:#b20d29}
+.trade{display:grid;grid-template-columns:1.2fr 1.2fr 1fr 1fr;gap:10px;border-bottom:1px solid #111;padding:11px 0;font-variant-numeric:tabular-nums;line-height:1.45}
+.trade .k{display:block}
+.up{color:#0a7a3d}.down{color:#b20d29}
+.terminal .up{color:#2ecc71}.terminal .down{color:#ff7066}
+footer{border-top:6px solid #111;margin-top:30px;padding-top:16px;font-size:13px;line-height:1.6}
+[aria-busy="true"]{opacity:.72}
+@media(max-width:900px){
+ .login-grid,.grid2{grid-template-columns:1fr}
+ .steps{grid-template-columns:1fr 1fr}
+ .fences,.quant{grid-template-columns:1fr 1fr}
+ .status-grid{grid-template-columns:1fr 1fr}
+ .formgrid{grid-template-columns:1fr 1fr}
+ .hero .state{font-size:46px}.proof h2{font-size:38px}
+ #chart{height:320px}
+}
+@media(max-width:600px){
+ body{padding:0 14px 36px}
+ h1{font-size:52px;letter-spacing:-2px}.dot{width:34px;height:34px;top:24px}
+ .card h2{font-size:26px}
+ .tabs button{font-size:11px;letter-spacing:0;padding:13px 6px 10px}
+ .status-grid,.promise-grid{grid-template-columns:1fr}
+ .steps{grid-template-columns:1fr}
+ .formgrid{grid-template-columns:1fr}
+ .formgrid button{width:100%}
+ .read{grid-template-columns:1fr auto}.read .reason{grid-column:1/-1}
+ .trade{grid-template-columns:1fr 1fr}
+ .msg{max-width:94%}.pos-sym{font-size:36px}
+ .levels .v{font-size:16px}.fences .v{font-size:21px}
+ .hero,.proof,.terminal{padding:18px 14px}
+ body.unlocked h1{font-size:28px}body.unlocked header{padding:10px 0 6px}
+ .strip{align-items:flex-start}.strip .live-dot{margin-top:4px}
+}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style></head><body>
+<a class="skip" href="#main">Skip to the platform</a>
+<div class="wrap">
+<header><div class="dot" aria-hidden="true"></div><div class="kicker">PARKSystems / Free and open source</div>
+<h1>PARKS<br>HOOD<span class="red">BOT</span></h1><div class="rule"></div>
+<p class="sub">A paper trading platform you run yourself. Code holds every number. A model, if you add one, only explains.</p></header>
+
+<main id="main">
+<section id="loginCard" aria-labelledby="loginTitle">
+<div class="truth"><strong>Paper only. Placeholder strategy.</strong>
+The included EMA crossover is example code with no proven edge, not a recommendation. This build contains no real order code, no proprietary strategy, and no support promise. It is not financial advice.</div>
+<div class="login-grid">
+<div>
+<h2 id="loginTitle" style="font-size:34px;text-transform:uppercase;letter-spacing:-1px;margin:4px 0 10px">The machinery is the product</h2>
+<p class="lede">The server pulls daily bars, computes the signal, sizes paper positions inside fences you set, watches soft exits while it runs, and journals what happened. Replace one strategy file with your own rules when you are ready.</p>
+<div class="promise-grid">
+<div><b>No key still works</b>Data, math, paper book, exits, journal, backtest, and plain code answers need no AI account.</div>
+<div><b>Your book stays local</b>An optional model gets public market facts and your question. Positions, cash, orders, and account identifiers never travel.</div>
+<div><b>Honest backtest</b>Closed bars, next open fills, costs both sides, and the second half shown separately.</div>
+<div><b>Nothing phones home</b>No telemetry, no account with us, and no expiring service in the middle.</div>
+</div>
+<p class="small">First run: copy <code>.env.example</code> to <code>.env</code>, set a long <code>OWNER_PASSWORD</code> and symbols you choose in <code>RESEARCH_SYMBOLS</code>, then run <code>npm start</code>. The <a href="https://github.com/theparksystems/PARKS-HOODBOT">README on GitHub</a> has the full path, including the optional free Gemini key.</p>
+</div>
+<div class="login-box">
+<h2>Owner login</h2>
+<p class="small">This is your server and your paper book. The password lives in your <code>.env</code> file or host variables, never in this page.</p>
+<form id="loginForm">
+<label for="pw">Owner password</label>
+<input type="password" id="pw" autocomplete="current-password" required>
+<button id="loginBtn" class="red" type="submit">Unlock the platform</button>
+</form>
+<div id="loginMsg" aria-live="polite"><p class="small">Checking whether this browser is already unlocked.</p></div>
+</div></div>
+</section>
+
+<div id="panel" class="locked">
+<div class="stickybar">
+<nav class="tabs" role="tablist" aria-label="PARKS HOODBOT">
+<button role="tab" id="tab-overview" data-page="overview" class="active" aria-selected="true" aria-controls="page-overview">Overview</button>
+<button role="tab" id="tab-talk" data-page="talk" aria-selected="false" aria-controls="page-talk" tabindex="-1">Talk</button>
+<button role="tab" id="tab-market" data-page="market" aria-selected="false" aria-controls="page-market" tabindex="-1">Market</button>
+<button role="tab" id="tab-backtest" data-page="backtest" aria-selected="false" aria-controls="page-backtest" tabindex="-1">Backtest</button>
+<button role="tab" id="tab-controls" data-page="controls" aria-selected="false" aria-controls="page-controls" tabindex="-1">Controls</button>
+</nav>
+<div class="strip"><span class="live-dot off" id="stripDot" aria-hidden="true"></span><span id="stripText">Loading your paper book</span><button id="stripKill" type="button">Kill switch</button></div>
+</div>
+
+<section class="tabpage show" id="page-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+<div id="overviewBody"><p class="lede" style="margin-top:18px">Loading what the paper book holds and what needs setup.</p></div>
+</section>
+
+<section class="tabpage" id="page-talk" role="tabpanel" aria-labelledby="tab-talk" tabindex="0">
+<div class="card" style="border-top:0">
+<h2>Talk to the platform</h2>
+<p class="lede">Ask in plain words. Code computes the market facts first. With a free Gemini key, the chat model explains those facts. Without one, code answers the questions it can verify and says so instead of pretending to be an AI.</p>
+<div id="modelLine">Model status loads with the platform.</div>
+<div class="notice"><b>Privacy boundary:</b> a model receives public market facts and the question you type. It never receives your positions, cash, orders, or account identifiers. Do not paste keys, passwords, or account details into chat.</div>
+<div class="starters" id="starters" aria-label="Starter questions">
+<button type="button">What does my paper book hold?</button>
+<button type="button">Is the placeholder strategy proven?</button>
+<button type="button">What would close a paper position?</button>
+<button type="button">How do I finish setup?</button>
+<button type="button">Can this place a real order?</button>
+</div>
+<div id="messages" aria-live="polite" aria-label="Chat messages">
+<div class="msg bot"><span class="who">Platform</span>Ask about the paper book, the current placeholder read, exits, fences, setup, or the optional model key. Each question stands alone, so restate the subject when you follow up.</div>
+</div>
+<form class="composer" id="chatForm">
+<label for="chatIn">Your question</label>
+<textarea id="chatIn" rows="3" maxlength="1000" placeholder="Ask what the platform can verify"></textarea>
+<button id="chatBtn" type="submit">Send question</button>
+<p class="small">Enter sends on a keyboard. Shift and Enter makes a new line. A failed send puts your question back in the box.</p>
+</form>
+<div class="btnrow"><button id="explainBtn" class="ghost" type="button">Explain the current market check</button></div>
+<p class="small" id="explainHint">The explanation uses the chat lane, so it cannot starve the three scheduled analysis sessions.</p>
+</div>
+</section>
+
+<section class="tabpage" id="page-market" role="tabpanel" aria-labelledby="tab-market" tabindex="0">
+<div class="card" style="border-top:0">
+<h2>Market</h2>
+<p class="lede">Look at any symbol you choose, whether or not it is in your configured list. Daily bars come from an unofficial public endpoint, so treat the page as research, not a live quote terminal.</p>
+<div id="marketChips" class="chips" aria-label="Configured symbols"></div>
+<form id="marketForm" class="formgrid">
+<div><label for="marketSymbol">Symbol you choose</label><input id="marketSymbol" autocomplete="off" spellcheck="false" placeholder="Type a symbol"></div>
+<div><label for="marketRange">History</label><select id="marketRange"><option value="3mo">3 months</option><option value="6mo">6 months</option><option value="1y" selected>1 year</option><option value="2y">2 years</option><option value="5y">5 years</option></select></div>
+<div></div><button class="red" type="submit" id="marketBtn">Load chart</button>
+</form>
+<div id="marketBody" aria-live="polite"><div class="empty"><b>No chart loaded yet.</b><br>Pick a configured symbol or type one above. The chart will show daily closes with the placeholder EMA lines, which are example code, not advice.</div></div>
+</div>
+</section>
+
+<section class="tabpage" id="page-backtest" role="tabpanel" aria-labelledby="tab-backtest" tabindex="0">
+<div class="card" style="border-top:0">
+<h2>Honest backtest</h2>
+<p class="lede">This tests the placeholder exactly as code runs it. A signal on one closed bar fills at the next open, costs apply on both sides, a gap fills at the open, and a bar that hits both exits counts as the stop.</p>
+<div class="truth"><strong>A backtest is not proof</strong>Past results prove nothing about the future. A small trade count proves very little about the past either, and the more rules you try, the higher the bar should be.</div>
+<form id="backtestForm" class="formgrid">
+<div><label for="btSymbol">Symbol you choose</label><input id="btSymbol" autocomplete="off" spellcheck="false" placeholder="Type a symbol"></div>
+<div><label for="btRange">History</label><select id="btRange"><option value="1y">1 year</option><option value="2y">2 years</option><option value="5y" selected>5 years</option><option value="10y">10 years</option></select></div>
+<div><label for="btCount">Rules tried so far</label><input id="btCount" type="number" min="1" max="10000" step="1" value="1"></div>
+<button class="red" type="submit" id="btBtn">Run backtest</button>
+</form>
+<p class="small">The testing count does not change the trades. It keeps the selection problem visible: the twentieth rule you try needs a higher bar than the first.</p>
+<div id="backtestBody" aria-live="polite"><div class="empty"><b>No backtest yet.</b><br>Choose a symbol and run one. The result will lead with trade count and the second half, not with the prettiest number.</div></div>
+</div>
+</section>
+
+<section class="tabpage" id="page-controls" role="tabpanel" aria-labelledby="tab-controls" tabindex="0">
+<div id="controlsBody"><p class="lede" style="margin-top:18px">Loading controls.</p></div>
+</section>
+</div>
+</main>
+<footer>PARKS HOODBOT 1.02 · Paper trading only · Placeholder EMA crossover · MIT licensed<br>
+Free release, as is, without a support or update promise. Read the code before you rely on it. <a href="https://github.com/theparksystems/PARKS-HOODBOT">Source and detailed README</a></footer>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>Number.isFinite(Number(n))?'$'+Number(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):'n/a';
+const num=(n,d=2)=>Number.isFinite(Number(n))?Number(n).toFixed(d):'n/a';
+const pct=(n,d=1)=>Number.isFinite(Number(n))?Number(n).toFixed(d)+'%':'n/a';
+const when=v=>{if(!v)return 'not yet';const d=new Date(v);return isNaN(d)?String(v):d.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})};
+let statusData=null,journalData=null,marketData=null,lastRun=null;
+async function api(method,path,body){
+ let r;
+ try{r=await fetch(path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)})}
+ catch(e){throw Object.assign(new Error('The browser could not reach your server. Check that npm start is still running, then try again.'),{code:'network'})}
+ const d=await r.json().catch(()=>({}));
+ if(!r.ok)throw Object.assign(new Error(d.error||('Request failed with HTTP '+r.status)),{status:r.status,code:d.code,data:d});
+ return d;
+}
+function showLogin(message){
+ document.body.classList.remove('unlocked');$('panel').classList.add('locked');$('loginCard').classList.remove('locked');
+ if(message)$('loginMsg').innerHTML='<div class="error" role="alert">'+esc(message)+'</div>';
+}
+function handleAuth(e){if(e.status===401){showLogin('Your owner session expired. Log in again; the paper book is unchanged.');return true}return false}
+function selectTab(name,focus=false){
+ document.querySelectorAll('.tabs [role="tab"]').forEach(b=>{const on=b.dataset.page===name;b.classList.toggle('active',on);b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;if(on&&focus)b.focus()});
+ document.querySelectorAll('.tabpage').forEach(p=>p.classList.toggle('show',p.id==='page-'+name));
+ if(name==='market'&&marketData)requestAnimationFrame(drawChart);
+ window.scrollTo({top:document.querySelector('.stickybar').offsetTop,behavior:'smooth'});
+}
+document.querySelectorAll('.tabs [role="tab"]').forEach((b,i,all)=>{
+ b.onclick=()=>selectTab(b.dataset.page);
+ b.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();
+  const n=e.key==='Home'?0:e.key==='End'?all.length-1:(i+(e.key==='ArrowRight'?1:-1)+all.length)%all.length;selectTab(all[n].dataset.page,true)};
+});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)selectTab(b.dataset.go)});
+async function refresh(){
+ [statusData,journalData]=await Promise.all([api('GET','/api/status'),api('GET','/api/journal')]);
+ renderStrip();renderOverview();renderControls();renderModelLine();renderChips();
+}
+function renderStrip(){
+ const s=statusData,p=s.paper||{};
+ $('stripDot').classList.toggle('off',Boolean(s.killed||p.corrupt));
+ $('stripText').textContent=(p.corrupt?'Paper book stopped':s.killed?'Paper entries paused':'Paper platform running')+
+  ' · '+(p.open?.length||0)+' open · '+(s.researchSymbols.length?s.researchSymbols.join(', '):'no symbols configured')+
+  ' · '+(s.model.keySet?'model key set':'no model key, code answers')+' · no real orders';
+ $('stripKill').textContent=s.killed?'Entries on':'Kill switch';
+}
+function stepHtml(){
+ const s=statusData,p=s.paper||{},hasSymbols=s.researchSymbols.length>0,hasRun=Boolean(p.lastCheckAt||lastRun);
+ const steps=[
+  {n:1,t:'Symbols',done:hasSymbols,current:!hasSymbols,body:hasSymbols?'Watching '+s.researchSymbols.join(', ')+'.':'Add RESEARCH_SYMBOLS to .env and restart. Market and Backtest work now with any symbol you type.',go:hasSymbols?'market':'controls',label:hasSymbols?'See the market':'Setup steps'},
+  {n:2,t:'Paper check',done:hasRun,current:hasSymbols&&!hasRun,body:hasRun?'Last check '+when(p.lastCheckAt)+'.':'Run one check to see reads, fences, and the journal work together.',go:hasRun?'talk':'overview',label:hasRun?'Ask about it':'Run it below'},
+  {n:3,t:'Backtest',done:false,current:hasRun,body:'See the placeholder lose or whipsaw with costs before you trust any rule of your own.',go:'backtest',label:'Run a backtest'},
+  {n:4,t:'Model key',done:s.model.keySet,current:false,body:s.model.keySet?'A model lane is configured. Code still decides everything.':'Optional. Free Gemini adds explanations and chat; no key loses nothing that protects the book.',go:'controls',label:'Key steps'}];
+ return '<div class="steps">'+steps.map(x=>'<div class="step '+(x.done?'done':x.current?'current':'')+'"><div class="num">'+(x.done?'✓':x.n)+'</div><b>'+esc(x.t)+(x.n===4?' · optional':'')+'</b><span>'+esc(x.body)+'</span><button class="ghost" type="button" data-go="'+x.go+'">'+esc(x.label)+'</button></div>').join('')+'</div>';
+}
+function positionHtml(x){
+ const lo=Number(x.stopPrice),hi=Number(x.targetPrice),entry=Number(x.entryPrice);
+ const pos=hi>lo?Math.max(0,Math.min(100,(entry-lo)/(hi-lo)*100)):50;
+ return '<article class="pos"><div class="pos-top"><div class="pos-sym">'+esc(x.symbol)+'</div><span class="tag red">Paper long</span></div>'+
+ '<p class="pos-why">'+esc(x.reason||'Opened by the placeholder rule.')+'</p>'+
+ '<div class="levels"><div><div class="k">Soft stop</div><div class="v">'+money(x.stopPrice)+'</div></div><div><div class="k">Paper entry</div><div class="v">'+money(x.entryPrice)+'</div></div><div><div class="k">Soft target</div><div class="v">'+money(x.targetPrice)+'</div></div></div>'+
+ '<div class="scale" aria-hidden="true"><span class="entry-mark" style="left:calc('+pos+'% - 2px)"></span></div><div class="scale-labels"><span>Stop</span><span>Entry</span><span>Target</span></div>'+
+ '<p class="small">'+esc(num(x.quantity,6))+' paper shares · entered '+esc(when(x.enteredAt))+' · signal bar '+esc(x.signalDate||'unknown')+
+ (x.lastExitCheckAt?' · last exit check '+esc(when(x.lastExitCheckAt))+' at '+money(x.lastExitPrice):' · exit watcher has not checked this position yet')+
+ '. Exits run while this server is up and data is reachable; a gap can jump past a level.</p></article>';
+}
+function readsHtml(reads){
+ if(!reads?.length)return '<div class="empty"><b>No market read yet.</b><br>'+(statusData.researchSymbols.length?'Run a paper check and the closed-bar read for each configured symbol will land here.':'Configure symbols first, or use Market and Backtest with a symbol you type.')+'</div>';
+ return reads.map(r=>'<div class="read"><div class="sym">'+esc(r.symbol)+'</div><div class="reason">'+esc(r.reason)+
+  (r.values?'<div class="vals">Close '+money(r.values.close)+' on '+esc(r.values.date)+' · EMA'+esc(r.values.fastPeriod)+' '+num(r.values.emaFast,2)+' · EMA'+esc(r.values.slowPeriod)+' '+num(r.values.emaSlow,2)+'</div>':'')+
+  '</div><span class="tag '+(r.signal?'red':'')+'">'+(r.signal?'Placeholder long':'No signal')+'</span></div>').join('');
+}
+function reportHtml(r){
+ if(!r)return '<div class="empty"><b>No saved analysis yet.</b><br>Scheduled sessions save their read here whether a model answers or deterministic text covers it. You can also ask for an explanation on the Talk tab.</div>';
+ return '<div class="notice"><b>'+esc(r.session)+' · '+esc(when(r.at))+' · '+esc(r.provider==='none'?'code, no model':r.provider+(r.model?' · '+r.model:''))+'</b><br>'+esc(r.explanation)+
+ (r.theory?'<br><br><b>Testable theory, not a trade:</b> '+esc(r.theory):'')+(r.note?'<br><br><span class="small">'+esc(r.note)+'</span>':'')+'</div>';
+}
+function renderOverview(){
+ const s=statusData,p=s.paper||{},j=journalData||{},open=p.open||[];
+ const state=p.corrupt?'Book <span class="red">stopped</span>':s.killed?'Entries <span class="red">paused</span>':!s.researchSymbols.length?'Ready to <span class="red">configure</span>':open.length?'Paper book <span class="red">open</span>':'Paper book <span class="red">flat</span>';
+ const summary=p.corrupt?'The paper book file is unreadable, so the platform failed closed. It will not quietly start over. Stop the server, restore or move paper.json in the data directory, then restart.':
+  s.killed?'The kill switch is on. New paper entries are blocked, while soft-exit checks keep running for anything already open.':
+  !s.researchSymbols.length?'You are in. Add symbols you choose to .env when you want scheduled checks; Market, Backtest, and Talk already work.':
+  open.length?'The placeholder opened '+open.length+' paper position'+(open.length===1?'':'s')+' inside your fences. The levels below are the whole exit plan.':
+  'Nothing is open. That is a normal state for a daily crossover, not a failure to fix by forcing trades.';
+ $('overviewBody').innerHTML=
+ '<div class="hero"><div class="kicker">Your server / Your paper book / Version '+esc(s.version)+'</div><div class="state">'+state+'</div><p>'+esc(summary)+'</p>'+
+ '<p class="paperline">PAPER ONLY · PLACEHOLDER EMA CROSSOVER · NO PROVEN EDGE · NO REAL ORDER CODE</p></div>'+
+ '<div class="card"><h2>Start here</h2><p class="lede">Four steps, and only the first two need setup. The platform will not pretend an optional key is required.</p>'+stepHtml()+
+ '<div class="btnrow"><button class="red" id="runBtn" type="button" '+(!s.researchSymbols.length||p.corrupt?'disabled':'')+'>Run paper check</button><button class="ghost" id="refreshBtn" type="button">Refresh book</button><button class="ghost" type="button" data-go="talk">Ask a question</button></div>'+
+ (!s.researchSymbols.length?'<p class="small">Run paper check unlocks after RESEARCH_SYMBOLS is set and the server restarts. Nothing else is blocked.</p>':'')+
+ '<div id="runResult" aria-live="polite">'+(lastRun?runResultHtml(lastRun):'')+'</div></div>'+
+ '<div class="grid2"><div class="card"><h2>Paper positions</h2><p class="lede">Paper cash '+money(p.cash)+' · '+esc(p.closedCount||0)+' closed · exit checks every '+esc(s.settings.exitCheckMinutes)+' minutes while positions are open.</p>'+
+ (open.length?open.map(positionHtml).join(''):'<div class="empty"><b>Flat.</b><br>No paper position is open, so no stop or target is armed. The platform does not need to be in something to be working.</div>')+'</div>'+
+ '<div class="card"><h2>Latest read</h2><p class="lede">Closed daily bars only. An in-progress US session does not get to fire a signal.</p>'+readsHtml(lastRun?.reads||p.lastReads)+
+ '<h3>Saved analysis</h3>'+reportHtml(s.latestReport)+'</div></div>'+
+ '<div class="card"><h2>The fences</h2><p class="lede">These are code, not promises. A model cannot touch any of them.</p><div class="fences">'+
+ [['Paper capital',money(s.settings.dollarFence),'The dollar fence for this book'],['One position',pct(s.settings.maxPositionPct,0),'Maximum share of paper equity'],['Open at once',s.settings.maxPositions,'Duplicate signals are refused too'],['Stop / target',pct(s.settings.stopPct,0)+' / '+pct(s.settings.targetPct,0),s.settings.costBps+' bps of cost on each side']]
+ .map(x=>'<div><div class="k">'+esc(x[0])+'</div><div class="v">'+esc(x[1])+'</div><div class="note">'+esc(x[2])+'</div></div>').join('')+'</div>'+
+ '<p class="small">Defaults are conservative placeholders, not advice. Change them in .env, then restart. A corrupt book fails closed, and the kill switch survives restarts when storage is durable.</p></div>'+
+ '<div class="proof"><div class="kicker" style="color:#bbb">Honest label / Read this before the backtest</div><h2>Machinery included.<br><span>Edge is not.</span></h2>'+
+ '<p>The EMA crossover exists so data, signals, paper fills, exits, journal entries, chat, and backtests run end to end before you write anything. It will whipsaw in sideways markets. Expect that, measure it, then replace src/strategy.mjs with rules you can defend.</p>'+
+ '<div class="fences"><div><div class="k">Real orders</div><div class="v">None</div><div class="note">The order file is a disabled stub</div></div><div><div class="k">Model required</div><div class="v">No</div><div class="note">Code covers every decision</div></div><div><div class="k">Account data sent</div><div class="v">Never</div><div class="note">The packet is a whitelist</div></div><div><div class="k">Support promise</div><div class="v">None</div><div class="note">Free, MIT, and yours to fork</div></div></div></div>'+
+ '<div class="card"><h2>Journal</h2><p class="lede">Entries and exits in the order the server saw them. Export it before you experiment if the record matters to you.</p>'+
+ ((j.journal||[]).length?(j.journal.slice(0,12).map(x=>'<div class="item"><b>'+esc(x.title)+'</b> <span class="small">'+esc(when(x.at))+' · '+esc(x.level)+'</span><br>'+esc(x.text)+'</div>').join('')+
+ ((j.journal||[]).length>12?'<details><summary>Show '+(j.journal.length-12)+' older entries</summary>'+j.journal.slice(12).map(x=>'<div class="item"><b>'+esc(x.title)+'</b> <span class="small">'+esc(when(x.at))+'</span><br>'+esc(x.text)+'</div>').join('')+'</details>':'')):
+ '<div class="empty"><b>Nothing journaled yet.</b><br>A check with no signal may also leave the journal empty. Silence is a valid result.</div>')+
+ '<div class="btnrow"><button class="ghost" id="exportBtn" type="button">Download journal JSON</button></div></div>';
+ const run=$('runBtn');if(run)run.onclick=runCheck;
+ $('refreshBtn').onclick=async e=>{e.currentTarget.disabled=true;try{await refresh()}catch(err){if(!handleAuth(err))$('runResult').innerHTML='<div class="error" role="alert">'+esc(err.message)+'</div>'}};
+ $('exportBtn').onclick=()=>{
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(journalData,null,2)],{type:'application/json'}));
+  a.download='parks-hoodbot-paper-journal.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+}
+function runResultHtml(d){
+ const errors=Object.entries(d.dataErrors||{});
+ return '<div class="notice"><b>Paper check finished '+esc(when(d.checkedAt))+'.</b> '+
+ esc((d.opened||[]).length)+' opened, '+esc((d.exits||[]).length)+' closed, '+esc((d.reads||[]).filter(x=>x.signal).length)+' placeholder signal'+((d.reads||[]).filter(x=>x.signal).length===1?'':'s')+'. '+esc(d.note||'')+
+ (errors.length?'<br><b>Data unavailable:</b> '+errors.map(([k,v])=>esc(k)+' ('+esc(v)+')').join('; ')+'. Those symbols got no signal and no guessed price.':'')+'</div>';
+}
+async function runCheck(){
+ const b=$('runBtn');b.disabled=true;b.textContent='Checking closed bars…';$('runResult').setAttribute('aria-busy','true');
+ try{lastRun=await api('POST','/api/run',{});await refresh()}
+ catch(e){if(!handleAuth(e)){$('runResult').innerHTML='<div class="error" role="alert"><b>The check did not run.</b> '+esc(e.message)+'</div>';b.disabled=false;b.textContent='Run paper check'}}
+ finally{$('runResult')?.removeAttribute('aria-busy')}
+}
+function renderModelLine(){
+ const m=statusData.model;
+ $('modelLine').textContent=m.keySet?
+  'Model configured · chat '+(m.provider==='cloudflare'?m.cloudflareModel:m.models.chat)+' · analysis '+m.models.analysis+' · '+m.used24h.chat+' of '+m.caps24h.chat+' chat calls in 24 hours':
+  'No model key · code answers from computed facts · every paper trading feature still works';
+ $('explainBtn').disabled=!statusData.researchSymbols.length;
+ $('explainHint').textContent=statusData.researchSymbols.length?
+  'The explanation uses the chat lane, so it cannot starve the three scheduled analysis sessions.':
+  'Configure RESEARCH_SYMBOLS to explain a market check. Chat already works without them.';
+}
+function addMsg(kind,who,text,extra=''){
+ const d=document.createElement('div');d.className='msg '+kind;
+ d.innerHTML='<span class="who">'+esc(who)+'</span>'+esc(text)+extra;
+ $('messages').append(d);d.scrollIntoView({block:'nearest',behavior:'smooth'});return d;
+}
+async function sendChat(question){
+ const q=question.trim();if(!q)return;
+ $('chatIn').value='';$('chatBtn').disabled=true;$('chatBtn').textContent='Computing facts…';
+ addMsg('you','You',q);
+ const waiting=addMsg('bot','Platform','Code is computing the facts first. A model, if configured, only gets the public packet afterward.');
+ try{
+  const d=await api('POST','/api/chat',{question:q});
+  const who=d.provider==='none'?'Code answer':d.provider+' explanation';
+  const mode=(d.provider==='none'?'No model used':d.provider+' · '+(d.model||'configured model'))+' · facts computed '+when(d.computedAt)+(d.note?' · '+d.note:'');
+  waiting.innerHTML='<span class="who">'+esc(who)+'</span>'+esc(d.answer||d.explanation)+
+   (d.localFacts?'<span class="local"><b>From your paper book, computed locally and never sent:</b><br>'+esc(d.localFacts)+'</span>':'')+
+   '<span class="mode">'+esc(mode)+'</span>';
+  await refresh().catch(()=>{});
+ }catch(e){
+  if(handleAuth(e))return;
+  waiting.className='msg err';waiting.innerHTML='<span class="who">Not sent</span>'+esc(e.message)+' Your question is back in the box.';
+  $('chatIn').value=q;
+ }finally{$('chatBtn').disabled=false;$('chatBtn').textContent='Send question';$('chatIn').focus()}
+}
+$('chatForm').onsubmit=e=>{e.preventDefault();sendChat($('chatIn').value)};
+$('chatIn').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}};
+document.querySelectorAll('#starters button').forEach(b=>b.onclick=()=>sendChat(b.textContent));
+$('explainBtn').onclick=async()=>{
+ const b=$('explainBtn');b.disabled=true;b.textContent='Explaining the check…';
+ try{const d=await api('POST','/api/explain',{});
+  addMsg('bot',d.provider==='none'?'Code explanation':d.provider+' explanation',d.explanation,
+   (d.theory?'<span class="local"><b>Testable theory, not a trade:</b><br>'+esc(d.theory)+'</span>':'')+
+   '<span class="mode">'+esc(d.note||'Saved as the latest analysis on Overview.')+'</span>');
+  await refresh();
+ }catch(e){if(!handleAuth(e))addMsg('err','Explanation unavailable',e.message)}
+ finally{b.disabled=!statusData?.researchSymbols.length;b.textContent='Explain the current market check'}
+};
+function renderChips(){
+ $('marketChips').innerHTML=statusData.researchSymbols.length?
+  statusData.researchSymbols.map(s=>'<button type="button" data-symbol="'+esc(s)+'">'+esc(s)+'</button>').join(''):
+  '<span class="small">No configured symbols yet. Typing one here does not add it to scheduled checks.</span>';
+ document.querySelectorAll('[data-symbol]').forEach(b=>b.onclick=()=>{$('marketSymbol').value=b.dataset.symbol;$('marketForm').requestSubmit()});
+ if(!$('marketSymbol').value&&statusData.researchSymbols[0])$('marketSymbol').value=statusData.researchSymbols[0];
+ if(!$('btSymbol').value&&statusData.researchSymbols[0])$('btSymbol').value=statusData.researchSymbols[0];
+}
+function ema(values,period){
+ if(values.length<period)return values.map(()=>null);
+ const k=2/(period+1),out=Array(period-1).fill(null);let v=values.slice(0,period).reduce((a,b)=>a+b,0)/period;out.push(v);
+ for(let i=period;i<values.length;i++){v=values[i]*k+v*(1-k);out.push(v)}return out;
+}
+$('marketForm').onsubmit=async e=>{
+ e.preventDefault();const sym=$('marketSymbol').value.trim().toUpperCase(),range=$('marketRange').value;
+ if(!sym){$('marketBody').innerHTML='<div class="error" role="alert">Type a symbol first. The platform ships with no watchlist and no opinion about what you should follow.</div>';return}
+ $('marketBtn').disabled=true;$('marketBtn').textContent='Loading daily bars…';$('marketBody').setAttribute('aria-busy','true');
+ try{
+  marketData=await api('GET','/api/research/candles?symbol='+encodeURIComponent(sym)+'&range='+encodeURIComponent(range));
+  const bars=marketData.bars||[];
+  if(!bars.length)throw new Error('The data endpoint returned no daily bars for '+sym+'. Check the symbol, then try again later if the provider is limiting requests.');
+  const last=bars[bars.length-1],prev=bars[bars.length-2]||last,change=prev.close?(last.close/prev.close-1)*100:0;
+  const closes=bars.map(x=>x.close),fast=ema(closes,statusData.settings.fastEma),slow=ema(closes,statusData.settings.slowEma);
+  marketData.fast=fast;marketData.slow=slow;
+  $('marketBody').innerHTML='<div class="terminal"><div class="term-head"><div><div class="kicker" style="color:#bbb">Daily bars / '+esc(range)+' / As of '+esc(last.date)+'</div><h2>'+esc(marketData.symbol)+' <span>close</span></h2></div><div><div class="bigprice">'+money(last.close)+'</div><div class="'+(change>=0?'up':'down')+'" style="font-weight:800">'+(change>=0?'+':'')+num(change,2)+'% from prior bar</div></div></div>'+
+  '<canvas id="chart" role="img" aria-label="Line chart of '+esc(marketData.symbol)+' daily closes from '+esc(bars[0].date)+' to '+esc(last.date)+', with placeholder EMA lines. The latest close is '+money(last.close)+'."></canvas>'+
+  '<div class="legend"><span><span class="swatch"></span>Close</span><span><span class="swatch fast"></span>EMA'+esc(statusData.settings.fastEma)+' placeholder</span><span><span class="swatch slow"></span>EMA'+esc(statusData.settings.slowEma)+' placeholder</span></div>'+
+  '<div class="quant">'+[['Bars',bars.length],['Closed for signals',marketData.closedBars],['EMA'+statusData.settings.fastEma,money(fast.at(-1))],['EMA'+statusData.settings.slowEma,money(slow.at(-1))]].map(x=>'<div><div class="k">'+esc(x[0])+'</div><div class="v">'+esc(x[1])+'</div></div>').join('')+'</div>'+
+  '<p class="small" style="color:#ccc">'+esc(marketData.note)+' The EMA lines are example code, not a recommendation.</p></div>'+
+  '<details><summary>Latest ten daily bars as text</summary>'+bars.slice(-10).reverse().map(x=>'<div class="item"><b>'+esc(x.date)+'</b> · Open '+money(x.open)+' · High '+money(x.high)+' · Low '+money(x.low)+' · Close '+money(x.close)+' · Volume '+esc(Number(x.volume||0).toLocaleString())+'</div>').join('')+'</details>'+
+  '<div class="btnrow"><button class="ghost" id="chartToBt" type="button">Backtest '+esc(marketData.symbol)+'</button></div>';
+  $('chartToBt').onclick=()=>{$('btSymbol').value=marketData.symbol;selectTab('backtest')};
+  requestAnimationFrame(drawChart);
+ }catch(err){if(!handleAuth(err))$('marketBody').innerHTML='<div class="error" role="alert"><b>Chart unavailable.</b> '+esc(err.message)+' Nothing was traded and no price was guessed.</div>'}
+ finally{$('marketBtn').disabled=false;$('marketBtn').textContent='Load chart';$('marketBody').removeAttribute('aria-busy')}
+};
+function drawChart(){
+ const c=$('chart');if(!c||!marketData?.bars?.length)return;
+ const rect=c.getBoundingClientRect();if(rect.width<20)return;
+ const dpr=Math.min(2,window.devicePixelRatio||1);c.width=rect.width*dpr;c.height=rect.height*dpr;
+ const x=c.getContext('2d');x.scale(dpr,dpr);
+ const W=rect.width,H=rect.height,pad={l:58,r:14,t:18,b:34},bars=marketData.bars;
+ const all=[...bars.map(b=>b.close),...marketData.fast.filter(Number.isFinite),...marketData.slow.filter(Number.isFinite)];
+ let lo=Math.min(...all),hi=Math.max(...all);const span=(hi-lo)||1;lo-=span*.08;hi+=span*.08;
+ const px=i=>pad.l+(W-pad.l-pad.r)*(bars.length===1?.5:i/(bars.length-1));
+ const py=v=>pad.t+(H-pad.t-pad.b)*(1-(v-lo)/(hi-lo));
+ x.fillStyle='#111';x.fillRect(0,0,W,H);x.font='700 11px Helvetica,Arial';x.textBaseline='middle';
+ for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,y=py(v);x.strokeStyle='#333';x.beginPath();x.moveTo(pad.l,y);x.lineTo(W-pad.r,y);x.stroke();x.fillStyle='#bbb';x.textAlign='right';x.fillText('$'+v.toFixed(v<10?2:0),pad.l-7,y)}
+ const line=(vals,color,width)=>{x.strokeStyle=color;x.lineWidth=width;x.beginPath();let started=false;vals.forEach((v,i)=>{if(!Number.isFinite(v))return;if(!started){x.moveTo(px(i),py(v));started=true}else x.lineTo(px(i),py(v))});x.stroke()};
+ x.beginPath();bars.forEach((b,i)=>i?x.lineTo(px(i),py(b.close)):x.moveTo(px(i),py(b.close)));
+ x.lineTo(px(bars.length-1),H-pad.b);x.lineTo(px(0),H-pad.b);x.closePath();x.fillStyle='rgba(244,241,234,.08)';x.fill();
+ line(marketData.slow,'#8f9aa3',2);line(marketData.fast,'#ff4057',2);line(bars.map(b=>b.close),'#f4f1ea',3);
+ const last=bars[bars.length-1];x.fillStyle='#ff4057';x.beginPath();x.arc(px(bars.length-1),py(last.close),5,0,7);x.fill();
+ x.fillStyle='#bbb';x.textAlign='left';x.fillText(bars[0].date,pad.l,H-15);x.textAlign='right';x.fillText(last.date,W-pad.r,H-15);
+}
+let resizeTimer;window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(drawChart,150)});
+function statsCells(label,s){
+ if(!s||!s.trades)return '<div class="empty"><b>'+esc(label)+': no closed trades.</b><br>That is a result. It does not support a claim in either direction.</div>';
+ return '<h3>'+esc(label)+'</h3><div class="fences">'+
+ [['Trades',s.trades,'Closed paper trades'],['Mean a trade',pct(s.meanPct,2),'After costs'],['Win rate',pct(s.winRate,1),'Profit factor '+(s.profitFactor??'not defined')],['Worst trade',pct(s.worstPct,2),'Median '+pct(s.medianPct,2)]]
+ .map(x=>'<div><div class="k">'+esc(x[0])+'</div><div class="v">'+esc(x[1])+'</div><div class="note">'+esc(x[2])+'</div></div>').join('')+'</div>';
+}
+$('backtestForm').onsubmit=async e=>{
+ e.preventDefault();const sym=$('btSymbol').value.trim().toUpperCase();
+ if(!sym){$('backtestBody').innerHTML='<div class="error" role="alert">Type a symbol first. The platform will not choose one for you.</div>';return}
+ $('btBtn').disabled=true;$('btBtn').textContent='Testing closed bars…';$('backtestBody').setAttribute('aria-busy','true');
+ try{
+  const d=await api('GET','/api/backtest?symbol='+encodeURIComponent(sym)+'&range='+$('btRange').value+'&testingCount='+encodeURIComponent($('btCount').value||1));
+  const n=d.all?.trades||0;
+  const verdict=!n?'No closed trades, so there is nothing to claim.':n<20?'Only '+n+' closed trades. Treat this as a plumbing check, not evidence of an edge.':
+   d.secondHalf?.trades&&d.secondHalf.meanPct<=0?'The second half did not make money after costs. An older result does not rescue the placeholder.':
+   'Read the second half and the worst trade before the mean. This is still placeholder code, and selection bias grows with every rule you try.';
+  $('backtestBody').innerHTML='<div class="hero" style="margin-top:16px"><div class="kicker">'+esc(d.symbol)+' / '+esc(d.from||'no bars')+' to '+esc(d.to||'no bars')+' / '+esc(d.bars)+' closed bars</div><div class="state">'+esc(n)+' <span class="red">trades</span></div><p>'+esc(verdict)+'</p><p class="paperline">PLACEHOLDER EMA CROSSOVER · TESTING COUNT '+esc(d.testingCount)+' · '+esc(d.tradesPerYear??'n/a')+' TRADES A YEAR</p></div>'+
+  statsCells('Full period',d.all)+statsCells('First half',d.firstHalf)+statsCells('Second half',d.secondHalf)+
+  '<div class="notice"><b>Rules baked into the test:</b> signal on a closed bar, fill at the next open, '+esc(d.settings.costBps)+' bps on each side, gaps at the open, both exits in one bar counts as the stop, one position at a time. '+esc(d.warning)+'</div>'+
+  (d.openAtEnd?'<p class="small">One paper position would still be open at the end, entered '+esc(d.openAtEnd.entryDate)+' at '+money(d.openAtEnd.entryPrice)+'. It is not counted as a win or a loss.</p>':'')+
+  ((d.trades||[]).length?'<details><summary>Every closed trade ('+d.trades.length+')</summary>'+d.trades.map(t=>'<div class="trade"><div><span class="k">Entry</span>'+esc(t.entryDate)+'<br>'+money(t.entryPrice)+'</div><div><span class="k">Exit</span>'+esc(t.exitDate)+'<br>'+money(t.exitPrice)+'</div><div><span class="k">Reason</span>'+esc(t.exitReason)+'</div><div><span class="k">Return</span><b class="'+(t.returnPct>0?'up':'down')+'">'+pct(t.returnPct,2)+'</b></div></div>').join('')+'</details>':'');
+ }catch(err){if(!handleAuth(err))$('backtestBody').innerHTML='<div class="error" role="alert"><b>Backtest unavailable.</b> '+esc(err.message)+' The platform did not substitute stale or invented bars.</div>'}
+ finally{$('btBtn').disabled=false;$('btBtn').textContent='Run backtest';$('backtestBody').removeAttribute('aria-busy')}
+};
+function renderControls(){
+ const s=statusData,m=s.model;
+ $('controlsBody').innerHTML=
+ '<div class="card" style="border-top:0"><h2>Controls</h2><p class="lede">The settings that matter, where they live, and the one switch that stops new paper entries. Secrets are never shown here.</p>'+
+ '<div class="status-grid">'+[
+ ['Mode','Paper only. Real order code is absent.'],
+ ['Strategy',s.strategy],
+ ['Symbols',s.researchSymbols.length?s.researchSymbols.join(', '):'None configured yet'],
+ ['Storage',(s.storage.durable?'Durable · ':'Local disk · ')+s.storage.source],
+ ['Data directory',s.storage.dataDir],
+ ['Server','Version '+s.version+' · '+when(s.serverTime)],
+ ['Analysis sessions',m.sessionsET.join(' · ')+' Eastern'],
+ ['Model use, 24 hours',m.used24h.analysis+' of '+m.caps24h.analysis+' analysis · '+m.used24h.chat+' of '+m.caps24h.chat+' chat'],
+ ['Robinhood',s.mcp.connected?'Connected for tool names only':'Not connected, and not required']]
+ .map(x=>'<div><div class="k">'+esc(x[0])+'</div><div class="v">'+esc(x[1])+'</div></div>').join('')+'</div>'+
+ (s.setup.passwordLooksShort?'<div class="error"><b>Your owner password looks short.</b> Use a long random value in .env or host variables, especially before this server touches the public internet.</div>':'')+
+ '<p class="small">'+esc(s.storage.note)+'</p>'+
+ '<div class="danger"><h3>Kill switch</h3><p>'+(s.killed?'New paper entries are blocked. Soft-exit checks still run for open positions.':'New paper entries may open when the placeholder signals and every fence allows it.')+' The switch never places a real order because this build has no real order code.</p>'+
+ '<div class="btnrow"><button class="red" id="killBtn" type="button">'+(s.killed?'Allow paper entries again':'Stop new paper entries')+'</button></div><div id="killMsg" aria-live="polite"></div></div></div>'+
+ '<div class="grid2"><div class="card"><h2>Setup in .env</h2><p class="lede">Local changes go in the .env file beside server.mjs. Hosted changes go in the host variables. Restart after either one.</p>'+
+ '<pre>OWNER_PASSWORD=use-a-long-random-value\nRESEARCH_SYMBOLS=SYMBOLS,YOU,CHOOSE\n\n# Optional, after the platform already works:\nGEMINI_API_KEY=</pre>'+
+ '<p class="small">Do not copy the words SYMBOLS,YOU,CHOOSE literally. Replace them with symbols you choose, separated by commas. Never commit .env. The full setting table is in the README.</p>'+
+ '<h3>Move or reset the paper book</h3><p class="small">Stop the server first. The data directory above holds paper.json, state.json, model-usage.json, and any optional Robinhood token files. Back the folder up before you move or remove anything. There is deliberately no one-click erase button.</p></div>'+
+ '<div class="card"><h2>Optional model</h2><p class="lede">'+(m.keySet?'A model lane is configured. Code still computes and decides everything; the model explains public facts.':'No key is set, and that is a complete setup. Add free Gemini only if you want richer explanations and chat.')+'</p>'+
+ '<div class="status-grid" style="grid-template-columns:1fr 1fr"><div><div class="k">Analysis</div><div class="v">'+esc(m.models.analysis)+'</div></div><div><div class="k">Chat</div><div class="v">'+esc(m.models.chat)+'</div></div><div><div class="k">Caps</div><div class="v">'+esc(m.caps24h.analysis)+' analysis and '+esc(m.caps24h.chat)+' chat in 24 hours, '+esc(m.minuteCap)+' a minute total</div></div><div><div class="k">Backup</div><div class="v">'+(m.cloudflareSet?'Cloudflare configured':'Deterministic text')+'</div></div></div>'+
+ (m.cooldowns.length?m.cooldowns.map(c=>'<div class="error"><b>'+esc(c.lane)+' is paused until '+esc(when(c.until))+'.</b> '+esc(c.reason)+'</div>').join(''):'<p class="small">No model lane is in cooldown. A retired model, rejected key, rate limit, timeout, or malformed answer pauses that lane and names the setting to check instead of retrying forever.</p>')+
+ '<ol class="small" style="font-size:14px;color:#111"><li>Sign in at <a href="https://aistudio.google.com/">Google AI Studio</a>.</li><li>Open the API key page and create a key in a project.</li><li>Put it on the GEMINI_API_KEY line in .env, or in host variables.</li><li>Restart, then ask one question on Talk and check the provider line under the answer.</li></ol>'+
+ '<p class="small">Model names live in GEMINI_ANALYSIS_MODEL and GEMINI_CHAT_MODEL. If Google retires one, change the setting; you do not need a new release from us.</p></div></div>'+
+ '<div class="card"><h2>Optional Robinhood connection</h2><p class="lede">You do not need this for paper trading, market data, chat, or backtests. In this release it only proves the OAuth plumbing and lists tool names. It cannot buy or sell.</p>'+
+ '<details '+(s.mcp.connected?'open':'')+'><summary>'+(s.mcp.connected?'Connected. Tool names and status':'Show the connection steps anyway')+'</summary>'+
+ '<p class="small">'+esc(s.mcp.reason||('Connected with '+(s.mcp.tools||0)+' tools visible. Names only; the browser never gets a tool-calling surface.'))+'</p>'+
+ '<ol class="small" style="font-size:14px;color:#111"><li>Start the connect step below.</li><li>Open the Robinhood approval link, sign in there, and approve.</li><li>Your browser will try a localhost page that will not load. That is expected.</li><li>Copy the full address from the browser bar, paste it below within 60 minutes, and finish.</li></ol>'+
+ '<div class="btnrow"><button class="ghost" id="connectBtn" type="button">Start connect</button><button class="ghost" id="toolsBtn" type="button">List tool names</button></div><div id="connectLink"></div>'+
+ '<label for="paste">Full localhost address after approval</label><textarea id="paste" rows="3" autocomplete="off" spellcheck="false"></textarea>'+
+ '<div class="btnrow"><button id="finishBtn" type="button">Finish connecting</button></div><div id="mcpMsg" aria-live="polite"></div></details></div>'+
+ '<div class="card"><h2>Session</h2><p class="lede">Logging out ends this browser session. It does not stop scheduled paper checks or exit checks on the server.</p>'+
+ '<div class="btnrow"><button class="ghost" id="logoutBtn" type="button">Log out</button><button class="ghost" id="controlsRefresh" type="button">Refresh status</button></div></div>';
+ $('killBtn').onclick=()=>toggleKill();
+ $('controlsRefresh').onclick=()=>refresh().catch(e=>{if(!handleAuth(e))alert(e.message)});
+ $('logoutBtn').onclick=async()=>{await api('POST','/api/logout',{}).catch(()=>{});statusData=null;journalData=null;lastRun=null;showLogin('Logged out. Scheduled paper checks keep running on the server.')};
+ $('connectBtn').onclick=async e=>{e.currentTarget.disabled=true;try{const d=await api('POST','/api/mcp/connect',{});
+   $('connectLink').innerHTML='<div class="notice"><a href="'+esc(d.authorizeUrl)+'" target="_blank" rel="noopener">Open the Robinhood approval page</a><br>'+esc(d.instructions)+'</div>'}
+  catch(err){if(!handleAuth(err))$('mcpMsg').innerHTML='<div class="error" role="alert">'+esc(err.message)+'</div>'}finally{e.currentTarget.disabled=false}};
+ $('finishBtn').onclick=async e=>{const v=$('paste').value;if(!v.trim()){$('mcpMsg').innerHTML='<div class="error" role="alert">Paste the full localhost address first.</div>';return}
+  e.currentTarget.disabled=true;try{const d=await api('POST','/api/mcp/paste',{input:v});$('paste').value='';$('mcpMsg').innerHTML='<div class="notice">'+esc(d.message)+' No order code was enabled.</div>';await refresh()}
+  catch(err){if(!handleAuth(err))$('mcpMsg').innerHTML='<div class="error" role="alert">'+esc(err.message)+'</div>'}finally{e.currentTarget.disabled=false}};
+ $('toolsBtn').onclick=async()=>{try{const d=await api('GET','/api/mcp/tools');
+   $('mcpMsg').innerHTML=d.connected?'<div class="notice"><b>Tool names only:</b><br>'+d.tools.map(esc).join('<br>')+'</div>':'<div class="empty"><b>Not connected.</b><br>Paper trading does not need this connection.</div>'}
+  catch(err){if(!handleAuth(err))$('mcpMsg').innerHTML='<div class="error" role="alert">'+esc(err.message)+'</div>'}};
+}
+async function toggleKill(){
+ const next=!statusData.killed;
+ if(next&&!confirm('Stop new paper entries? Soft-exit checks will keep running for open positions.'))return;
+ $('stripKill').disabled=true;
+ try{await api('POST','/api/kill',{killed:next});await refresh()}
+ catch(e){if(!handleAuth(e))alert('The kill switch did not change: '+e.message)}
+ finally{$('stripKill').disabled=false}
+}
+$('stripKill').onclick=toggleKill;
+async function enter(){
+ await refresh();
+ document.body.classList.add('unlocked');$('loginCard').classList.add('locked');$('panel').classList.remove('locked');
+}
+$('loginForm').onsubmit=async e=>{
+ e.preventDefault();const b=$('loginBtn');b.disabled=true;b.textContent='Checking…';
+ try{await api('POST','/api/login',{password:$('pw').value});$('pw').value='';await enter()}
+ catch(err){
+  $('loginMsg').innerHTML='<div class="error" role="alert"><b>'+(err.code==='setup_required'?'One setup line is missing.':'Login did not work.')+'</b> '+esc(err.message)+
+  (err.code==='setup_required'?'<br><br>Copy <code>.env.example</code> to <code>.env</code>, set <code>OWNER_PASSWORD</code> to a long random value, stop the server, and run <code>npm start</code> again.':'')+'</div>';
+ }finally{b.disabled=false;b.textContent='Unlock the platform'}
+};
+(async()=>{
+ try{await enter()}
+ catch(e){showLogin();$('loginMsg').innerHTML='<p class="small">Log in with the owner password you set. Five wrong tries pause login for 15 minutes.</p>'}
+})();
+</script></body></html>
