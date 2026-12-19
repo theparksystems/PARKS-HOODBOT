@@ -1,11 +1,16 @@
 // The model slot. Language only, never math, never orders.
 //
-// No key required, free key recommended, paid key tolerated. Code builds
-// a redacted packet of public market facts it already computed, and a
-// model explains it. Positions, balances, orders, and account identifiers
-// are never in the packet, which matters because free tiers may use
-// prompts to improve products and humans may read them. Code writes the
-// account line itself and merges it after the model answers.
+// No key required, free key recommended, paid key tolerated. Scheduled
+// analysis gets a redacted packet of public market facts code already
+// computed. Chat starts smaller: the question plus a compact (tools) menu,
+// with no market or paper data flooded into the first prompt. If the model
+// needs current facts it emits the code TOOLS; code then sends the read-only
+// tool calls with the original query as context, the model picks, and code
+// executes only that allowlist. Tool results may contain paper state and
+// public market data because the user asked about them. They never contain
+// real account identifiers, tokens, passwords, data paths, or a way to place
+// an order or change a cap. That boundary matters because free tiers may use
+// prompts to improve products and humans may read them.
 //
 // Default provider is Gemini direct from Google, free tier: Hydrogen for
 // the three daily analysis calls, 3.5 Flash-Lite for chat and extras
@@ -83,8 +88,8 @@ const RULES = `Code computed every number in the packet. Never do arithmetic the
 hasn't done, never invent a price, reason, headline, position, balance, or order, never
 recommend a trade or claim an edge, label interpretation as interpretation, and say plainly
 when the packet doesn't support a claim. The strategy is a placeholder EMA crossover with no
-proven edge, and this build paper trades only. You have no account data: if the user asks
-what they hold, say the platform computes that locally and shows it separately.`;
+proven edge, and this build paper trades only. Scheduled analysis packets contain no paper
+book, so never claim to know current positions from one.`;
 
 const PROMPT = packet => `You explain a trading platform check.
 ${RULES}
@@ -93,15 +98,70 @@ must be a combination of factors leading to a binary, testable decision. Code ba
 you never trade it.
 Packet: ${JSON.stringify(packet)}`;
 
-const CHAT_PROMPT = (packet, question) => `You answer one question about a paper trading
-platform check, in plain language and without hype.
-${RULES}
-Answer the question that was asked. If it is about setup or how the platform works and the
-packet does not cover it, say what you cannot verify from the packet and point to the README
-or the Controls tab instead of inventing a setting. You have no memory of earlier questions.
-Answer as JSON: {"explanation": string, "theory": null}.
-Packet: ${JSON.stringify(packet)}
+// The chat tool allowlist. This is the complete surface: six reads, no
+// writes. There is deliberately no order tool, no kill-switch tool, no cap
+// or fence changer, no arbitrary file or MCP call, and no way for model text
+// to name a function code did not put here.
+export const CHAT_TOOLS = [
+  { name: 'paper_positions', menu: 'open paper positions, paper cash, queue, and kill switch',
+    args: {}, description: 'Read the simulated book. This build has no order queue, so queue is always empty and the result says why.' },
+  { name: 'market_state', menu: 'latest reported prices and closed-bar reads for symbols',
+    args: { symbols: 'optional array of up to 4 symbols; defaults to configured symbols' },
+    description: 'Read public daily market data. Signal math excludes an in-progress US session.' },
+  { name: 'strategy_state', menu: 'placeholder EMA settings, last check, and current signal reads',
+    args: {}, description: 'Read the example strategy state. It cannot change the strategy or its periods.' },
+  { name: 'journal_recent', menu: 'recent paper entries and exits',
+    args: { limit: 'optional whole number from 1 to 10' }, description: 'Read the newest paper journal entries.' },
+  { name: 'backtest_record', menu: 'honest placeholder backtest summary for one symbol',
+    args: { symbol: 'optional symbol; defaults to the first configured symbol',
+      range: 'optional: 1y, 2y, 5y, or 10y', testingCount: 'optional whole number from 1 to 10000' },
+    description: 'Run the deterministic backtest and return summary statistics, not a trade recommendation.' },
+  { name: 'caps_rules', menu: 'paper fences, exit cadence, kill switch, and model call caps',
+    args: {}, description: 'Read the rules code enforces. Nothing here can change them.' },
+];
+const MAX_TOOL_ROUNDS = 2;
+const MAX_TOOLS_PER_ROUND = 3;
+const TOOLS_MENU = '(tools)\n' + CHAT_TOOLS.map(t => `- ${t.name}: ${t.menu}`).join('\n');
+const CHAT_RULES = `You answer one question about a paper trading platform in plain language and
+without hype. Code computes every number. Never invent a price, position, journal entry,
+backtest result, setting, or headline; never recommend a trade or claim an edge; label
+interpretation as interpretation. The strategy is a placeholder EMA crossover with no proven
+edge, and this build has no real order code. You have no memory of earlier questions.`;
+
+const CHAT_INITIAL_PROMPT = question => `${CHAT_RULES}
+
+The first prompt deliberately contains no current market or paper data. If the question can
+be answered from the rules above, answer it. If it needs current paper state, market state,
+journal entries, a backtest, strategy state, or caps, do not guess: emit the code TOOLS.
+${TOOLS_MENU}
+
+Return exactly one JSON object:
+{"action":"answer","explanation":"..."} or {"action":"tools","code":"TOOLS"}
 User question: ${JSON.stringify(question)}`;
+
+const CHAT_CATALOG_PROMPT = (question, round, prior) => `${CHAT_RULES}
+
+You emitted TOOLS. Pick only the read-only calls needed for the original query. Code will
+validate names and arguments, execute at most ${MAX_TOOLS_PER_ROUND} calls in this round, and
+return paper state or public market data only. There are no order, kill-switch, cap-changing,
+file, or brokerage tools.
+Original user query (the context for why data is needed): ${JSON.stringify(question)}
+Tool round: ${round} of ${MAX_TOOL_ROUNDS}
+${prior.length ? 'Results already returned: ' + JSON.stringify(prior) : 'No tool results yet.'}
+Available tool calls: ${JSON.stringify(CHAT_TOOLS.map(({name,args,description})=>({name,args,description})))}
+Return exactly: {"action":"call","tools":[{"name":"paper_positions","args":{}}]}`;
+
+const CHAT_RESULTS_PROMPT = (question, round, results) => `${CHAT_RULES}
+
+Answer the original query from the code-computed tool results. Restate numbers as code gave
+them and do not do new arithmetic. Say plainly when a tool failed or the results do not support
+a claim. ${round < MAX_TOOL_ROUNDS
+  ? 'If one more read is truly necessary, you may emit {"action":"tools","code":"TOOLS"} instead of answering.'
+  : 'The tool-round cap is reached, so answer now from what code returned.'}
+Original user query: ${JSON.stringify(question)}
+Tool round completed: ${round} of ${MAX_TOOL_ROUNDS}
+Tool results: ${JSON.stringify(results)}
+Return exactly one JSON object: {"action":"answer","explanation":"..."}${round < MAX_TOOL_ROUNDS ? ' or {"action":"tools","code":"TOOLS"}' : ''}`;
 
 export function deterministicText(packet) {
   const lines = packet.symbols.map(s => `${s.symbol}: ${s.reason}`);
@@ -127,7 +187,7 @@ export function deterministicChat(question, packet, local = {}) {
   } else if (has('real money', 'live', 'order', 'broker', 'robinhood', 'buy for real', 'actual trade')) {
     answer = 'This build cannot place a real order. Paper is not a mode you can switch off here: src/orders.mjs is a disabled stub, and DRY_RUN=false does not change that. The optional Robinhood connection only proves the connection plumbing and lists tool names. Building live orders would be your own deliberate project, on your own account and risk.';
   } else if (has('api key', 'gemini', 'model', 'ai ', 'chatgpt', 'key')) {
-    answer = 'No key is required. Code does the data, math, fences, paper fills, exits, and backtest; a model only explains finished facts. For the free option, create a key in Google AI Studio, put GEMINI_API_KEY in your .env file, and restart. The README has the exact steps. The model receives public market facts and your question, never your positions, cash, orders, or account identifiers, so do not paste secrets into chat.';
+    answer = 'No key is required. Code does the data, math, fences, paper fills, exits, and backtest; a model only explains finished facts. For the free option, create a key in Google AI Studio, put GEMINI_API_KEY in your .env file, and restart. The README has the exact steps. Chat starts with your question and a compact read-only tools menu. If the model asks for current facts, code may return paper state or public market data, never real account identifiers or tokens, so do not paste secrets into chat.';
   } else if (has('set up', 'setup', 'start', 'first', 'symbol', 'configure', 'env')) {
     answer = 'The short path is: copy .env.example to .env, set a long OWNER_PASSWORD, set RESEARCH_SYMBOLS to symbols you choose, run npm start, then use Run paper check on Overview. Market and Backtest work with any symbol you type even before you configure symbols. A Gemini key and a Robinhood connection are both optional.';
   } else if (has('fence', 'risk', 'size', 'kill', 'limit', 'safe')) {
@@ -150,7 +210,7 @@ export function deterministicChat(question, packet, local = {}) {
 // only: no keys, no prompts, no questions.
 const USAGE_FILE = path.join(DATA_DIR, 'model-usage.json');
 const CAPS = { analysis: 12, chat: 100 };
-const MINUTE_CAP = 4;
+const MINUTE_CAP = 8;
 function loadUsage() {
   const u = loadJson(USAGE_FILE, {});
   const now = Date.now();
@@ -190,7 +250,7 @@ export function modelStatus(env = process.env) {
     keySet: Boolean(env.GEMINI_API_KEY || (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_API_TOKEN)),
     models: modelNames(env),
     cloudflareModel: env.CLOUDFLARE_MODEL || '@cf/google/gemma-4-26b-a4b-it',
-    caps24h: CAPS, minuteCap: MINUTE_CAP,
+    caps24h: CAPS, minuteCap: MINUTE_CAP, chatTools: CHAT_TOOLS.map(t=>t.name), maxToolRounds: MAX_TOOL_ROUNDS, maxToolsPerRound: MAX_TOOLS_PER_ROUND,
     used24h: { analysis: u.analysis.length, chat: u.chat.length },
     cooldowns: Object.entries(u.cooldowns)
       .filter(([, c]) => c.until > now)
@@ -234,16 +294,16 @@ function transportError(provider, e) {
   { cooldownMs: 10 * 60000 });
 }
 
-async function runModel(packet, { fetchFn, env, lane, question, local }) {
+async function runModel(packet, { fetchFn, env, lane, question, local, executeTool }) {
   const fallback = () => question ? deterministicChat(question, packet, local) : deterministicText(packet);
   const provider = String(env.MODEL_PROVIDER || 'gemini').toLowerCase();
   const configured = provider === 'cloudflare'
     ? Boolean(env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_API_TOKEN)
     : Boolean(env.GEMINI_API_KEY || (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_API_TOKEN));
-  if (!configured) return { ...fallback(), lane,
+  if (!configured) return { ...fallback(), lane, toolRounds: 0, toolsUsed: [],
     note: 'No model key is set, so code answered from computed facts. Everything that trades the paper book, protects it, or backtests it works the same without a key.' };
-  if (!underCap(lane)) return { ...fallback(), lane,
-    note: `The platform's own ${lane} cap is reached (${CAPS[lane]} calls in 24 hours, ${MINUTE_CAP} a minute across lanes), so code answered instead. The cap is persisted and a restart does not reset it.` };
+  const capNote = `The platform's own ${lane} cap is reached (${CAPS[lane]} provider calls in 24 hours, ${MINUTE_CAP} a minute across lanes), so code answered instead. The cap is persisted and a restart does not reset it.`;
+  if (!underCap(lane)) return { ...fallback(), lane, toolRounds: 0, toolsUsed: [], note: capNote };
   const order = provider === 'cloudflare' ? ['cloudflare'] : ['gemini', 'cloudflare'];
   let lastError = null;
   for (const name of order) {
@@ -252,68 +312,151 @@ async function runModel(packet, { fetchFn, env, lane, question, local }) {
     const key = `${name}:${lane}`, paused = cooling(key);
     if (paused) { lastError = paused.reason; continue; }
     try {
-      const out = name === 'gemini'
-        ? await gemini(packet, fetchFn, env, lane, question)
-        : await cloudflare(packet, fetchFn, env, lane, question);
+      const out = question
+        ? await chatWithTools(name, question, { fetchFn, env, lane, executeTool })
+        : { ...parseAnswer((await callProvider(name, PROMPT(packet), { fetchFn, env, lane })).text, name),
+            model: providerModel(name, env, lane), lane };
       return lastError ? { ...out, note: 'backup after Gemini miss: ' + lastError } : out;
     } catch (e) {
+      if (e?.capReached) return { ...fallback(), lane, toolRounds: 0, toolsUsed: [], note: capNote };
+      if (e?.protocolFallback) return { ...fallback(), lane, toolRounds: 0, toolsUsed: [], note: e.message };
       const err = transportError(name, e);
       startCooldown(key, err);
       lastError = err.message;
     }
   }
-  return { ...fallback(), lane, note: lastError || 'No configured model lane was available, so code answered.' };
+  return { ...fallback(), lane, toolRounds: 0, toolsUsed: [],
+    note: lastError || 'No configured model lane was available, so code answered.' };
 }
 
 export async function explain(packet, { fetchFn = fetch, env = process.env, lane = 'analysis' } = {}) {
   return runModel(packet, { fetchFn, env, lane: lane === 'chat' ? 'chat' : 'analysis' });
 }
 
-// Chat keeps the redaction boundary exactly where analysis keeps it. The
-// packet and the user's question may travel; `local` never does. When a
-// model answers an account question, the server attaches the locally
-// computed facts afterward and the page labels where they came from.
-export async function answerChat(packet, question, { fetchFn = fetch, env = process.env, local = {} } = {}) {
-  const out = await runModel(packet, { fetchFn, env, lane: 'chat', question, local });
+// Chat uses the tools menu instead of flooding every prompt with the book,
+// charts, journal, and backtest. `packet` and `local` remain the deterministic
+// fallback if no model is configured or a provider misses; neither is put in
+// the initial model prompt. The executor is supplied by the server and can
+// only read paper state or public market data.
+export async function answerChat(packet, question, { fetchFn = fetch, env = process.env, local = {}, executeTool } = {}) {
+  const out = await runModel(packet, { fetchFn, env, lane: 'chat', question, local, executeTool });
   const q = String(question || '').toLowerCase();
   const account = ['hold','position','book','cash','own','portfolio','sell','exit','stop','target']
     .some(w => new RegExp('(^|[^a-z])' + w).test(q));
-  return out.provider !== 'none' && account && local.book
+  // If a model answered an account question without reading the book, attach
+  // code's line as a check. When it did use the tool, do not duplicate it.
+  return out.provider !== 'none' && account && local.book && !out.toolsUsed?.includes('paper_positions')
     ? { ...out, localFacts: local.book } : out;
 }
 
-function parseAnswer(text, provider) {
+function parseJson(text) {
   const j = JSON.parse(String(text).replace(/^```json\s*|```$/g, '').trim());
-  if (!j || typeof j.explanation !== 'string' || !j.explanation.trim()) throw new Error('malformed model answer');
+  if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('malformed model answer');
+  return j;
+}
+function parseAnswer(text, provider) {
+  const j = typeof text === 'string' ? parseJson(text) : text;
+  if (typeof j.explanation !== 'string' || !j.explanation.trim()) throw new Error('malformed model answer');
   return { provider, explanation: j.explanation.slice(0, 4000),
     theory: typeof j.theory === 'string' && j.theory.trim() ? j.theory.slice(0, 1000) : null };
 }
-async function gemini(packet, fetchFn, env, lane, question) {
+const wantsTools = j => j.action === 'tools' || j.code === 'TOOLS';
+function cleanToolCalls(j) {
+  const raw = Array.isArray(j.tools) ? j.tools : Array.isArray(j.tool_calls) ? j.tool_calls : [];
+  const allowed = new Map(CHAT_TOOLS.map(t => [t.name, Object.keys(t.args)]));
+  const seen = new Set(), calls = [];
+  for (const item of raw) {
+    const name = String(item?.name || '');
+    if (!allowed.has(name)) continue;
+    const source = item.args && typeof item.args === 'object' && !Array.isArray(item.args) ? item.args : {};
+    const args = Object.fromEntries(Object.entries(source).filter(([k]) => allowed.get(name).includes(k)));
+    const key = name + ':' + JSON.stringify(args);
+    if (seen.has(key)) continue;
+    seen.add(key); calls.push({ name, args });
+    if (calls.length >= MAX_TOOLS_PER_ROUND) break;
+  }
+  return calls;
+}
+async function chatWithTools(provider, question, { fetchFn, env, lane, executeTool }) {
+  const model = providerModel(provider, env, lane);
+  let callsMade = 0;
+  const ask = async prompt => {
+    const out = await callProvider(provider, prompt, { fetchFn, env, lane });
+    callsMade += out.attempts;
+    return parseJson(out.text);
+  };
+  let next = await ask(CHAT_INITIAL_PROMPT(question));
+  if (!wantsTools(next)) return { ...parseAnswer(next, provider), model, lane, toolRounds: 0, toolsUsed: [], modelCalls: callsMade };
+  if (typeof executeTool !== 'function') {
+    throw Object.assign(new Error('The model asked for current facts, but no read-only tool executor was available, so code answered.'), { protocolFallback: true });
+  }
+  const allResults = [], toolsUsed = [];
+  for (let round = 1; round <= MAX_TOOL_ROUNDS; round++) {
+    const picked = await ask(CHAT_CATALOG_PROMPT(question, round, allResults));
+    const calls = cleanToolCalls(picked);
+    if (!calls.length) {
+      throw Object.assign(new Error('The model asked for tools but did not pick a valid read-only call, so code answered instead of guessing.'), { protocolFallback: true });
+    }
+    const results = [];
+    for (const call of calls) {
+      toolsUsed.push(call.name);
+      try { results.push({ tool: call.name, args: call.args, result: await executeTool(call.name, call.args) }); }
+      catch (e) { results.push({ tool: call.name, args: call.args,
+        error: String(e.message || 'tool unavailable').slice(0, 240) }); }
+    }
+    allResults.push(...results);
+    next = await ask(CHAT_RESULTS_PROMPT(question, round, allResults));
+    if (!wantsTools(next) || round === MAX_TOOL_ROUNDS) {
+      if (wantsTools(next)) {
+        throw Object.assign(new Error('The model still wanted more data after two read-only tool rounds, so code answered from computed facts.'), { protocolFallback: true });
+      }
+      return { ...parseAnswer(next, provider), model, lane, toolRounds: round,
+        toolsUsed: [...new Set(toolsUsed)], modelCalls: callsMade };
+    }
+  }
+}
+
+function providerModel(provider, env, lane) {
+  return provider === 'gemini' ? modelNames(env)[lane]
+    : env.CLOUDFLARE_MODEL || '@cf/google/gemma-4-26b-a4b-it';
+}
+async function callProvider(provider, prompt, { fetchFn, env, lane }) {
+  return provider === 'gemini'
+    ? gemini(prompt, fetchFn, env, lane) : cloudflare(prompt, fetchFn, env, lane);
+}
+function beforeCall(lane) {
+  if (!underCap(lane)) throw Object.assign(new Error('model cap reached'), { capReached: true });
+  recordCall(lane);
+}
+async function gemini(prompt, fetchFn, env, lane) {
   const model = modelNames(env)[lane];
   for (let attempt = 1; attempt <= 2; attempt++) {
-    recordCall(lane);
+    beforeCall(lane);
     const r = await fetchFn(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       { method: 'POST', signal: AbortSignal.timeout(30000),
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-        body: JSON.stringify({ contents: [{ parts: [{ text: question ? CHAT_PROMPT(packet, question) : PROMPT(packet) }] }],
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }],
           generationConfig: { responseMimeType: 'application/json', temperature: 0.3 } }) });
     if (r.status >= 500 && attempt === 1 && underCap(lane)) continue; // 429 and 4xx never retry
     if (!r.ok) throw providerError('gemini', r.status, lane, env);
     const j = await r.json();
     const text = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
-    return { ...parseAnswer(text, 'gemini'), model, lane };
+    if (!text.trim()) throw new Error('malformed model answer');
+    return { text, attempts: attempt };
   }
 }
-async function cloudflare(packet, fetchFn, env, lane, question) {
-  recordCall(lane);
-  const model = env.CLOUDFLARE_MODEL || '@cf/google/gemma-4-26b-a4b-it';
+async function cloudflare(prompt, fetchFn, env, lane) {
+  beforeCall(lane);
+  const model = providerModel('cloudflare', env, lane);
   const r = await fetchFn(
     `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/ai/run/${model}`,
     { method: 'POST', signal: AbortSignal.timeout(30000),
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.CLOUDFLARE_API_TOKEN },
-      body: JSON.stringify({ messages: [{ role: 'user', content: question ? CHAT_PROMPT(packet, question) : PROMPT(packet) }] }) });
+      body: JSON.stringify({ messages: [{ role: 'user', content: prompt }] }) });
   if (!r.ok) throw providerError('cloudflare', r.status, lane, env);
   const j = await r.json();
-  return { ...parseAnswer(j.result?.response ?? j.result?.choices?.[0]?.message?.content ?? '', 'cloudflare'), model, lane };
+  const text = j.result?.response ?? j.result?.choices?.[0]?.message?.content ?? '';
+  if (!String(text).trim()) throw new Error('malformed model answer');
+  return { text, attempts: 1 };
 }

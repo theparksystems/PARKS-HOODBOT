@@ -4,14 +4,15 @@
 // Code pulls daily bars, computes every number, applies the placeholder EMA
 // rule or yours, sizes paper positions inside fences, watches soft exits,
 // and journals what happened. An optional model explains a redacted packet
-// of public market facts; it never sees the paper book and never trades.
+// of public market facts. Chat starts with a compact read-only tools menu
+// and receives only the paper or public facts it asks code for. It never trades.
 // No code path in this repository can place a real order. Not financial
 // advice. You are responsible for anything you build on top of it.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { APP_NAME, APP_VERSION, DRY_RUN, RESEARCH_SYMBOLS, ROOT, loadState, logStage, saveState, storageView } from './src/config.mjs';
+import { APP_NAME, APP_VERSION, DRY_RUN, RESEARCH_SYMBOLS, ROOT, cleanSymbol, loadState, logStage, saveState, storageView } from './src/config.mjs';
 import { completeConnect, listTools, mcpStatus, parsePastedRedirect, startConnect } from './src/mcp.mjs';
 import { closedDailyBars, fetchDailyCandles } from './src/research.mjs';
 import { STRATEGY_LABEL } from './src/strategy.mjs';
@@ -131,6 +132,110 @@ function paperSummary() {
     closedCount: p.positions.filter(x => x.status === 'closed').length,
     journalCount: p.journal.length, lastCheckAt: p.lastCheckAt || null,
     lastReads: p.lastReads || [] };
+}
+
+
+// Read-only chat tools. The model can ask for current paper state or public
+// market data, but code owns this allowlist and every result shape. There is
+// no order, kill-switch, cap-changing, file, environment, or MCP tool here.
+// Results are rebuilt field by field, so a future field in the paper book or
+// status object cannot leak into a prompt by accident.
+function cleanText(value, max = 400) {
+  return String(value ?? '')
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[redacted]')
+    .replace(/\b(Bearer|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|password)\b\s*[:=]?\s*\S+/gi, '$1 [redacted]')
+    .replace(/\b(AIza|sk-|ghp_|github_pat_)[A-Za-z0-9_-]{12,}\b/g, '[redacted]')
+    .replace(/\b[A-Fa-f0-9]{32,}\b/g, '[redacted]')
+    .slice(0, max);
+}
+const finiteOrNull = v => Number.isFinite(v) ? v : null;
+function toolPosition(x) {
+  return { symbol: cleanText(x.symbol, 12), status: x.status === 'open' ? 'open' : 'closed',
+    enteredAt: cleanText(x.enteredAt, 40), signalDate: cleanText(x.signalDate, 20),
+    entryPrice: finiteOrNull(x.entryPrice), quantity: finiteOrNull(x.quantity),
+    stopPrice: finiteOrNull(x.stopPrice), targetPrice: finiteOrNull(x.targetPrice),
+    lastExitCheckAt: x.lastExitCheckAt ? cleanText(x.lastExitCheckAt, 40) : null,
+    lastExitPrice: finiteOrNull(x.lastExitPrice), reason: cleanText(x.reason, 400) };
+}
+function makeChatToolExecutor(initialMarket) {
+  const cache = new Map();
+  const remember = (symbols, market) => symbols.forEach(sym => cache.set(sym, {
+    bars: market.barsBySymbol[sym] || [], quote: market.quotes[sym] ?? null,
+    error: market.dataErrors[sym] || null, raw: market.rawBySymbol?.[sym] || [] }));
+  remember(RESEARCH_SYMBOLS, initialMarket);
+  async function marketFor(symbols) {
+    const missing = symbols.filter(sym => !cache.has(sym));
+    if (missing.length) remember(missing, await loadMarket(missing));
+    const barsBySymbol = {}, dataErrors = {};
+    for (const sym of symbols) {
+      barsBySymbol[sym] = cache.get(sym).bars;
+      if (cache.get(sym).error) dataErrors[sym] = cache.get(sym).error;
+    }
+    return { reads: readSymbols(symbols, barsBySymbol, dataErrors), dataErrors };
+  }
+  return async function executeChatTool(name, args = {}) {
+    if (name === 'paper_positions') {
+      const p = loadPaper(), state = loadState();
+      return { paperOnly: true, corrupt: Boolean(p.corrupt), cash: finiteOrNull(p.cash),
+        open: p.positions.filter(x => x.status === 'open').slice(0, 20).map(toolPosition),
+        queue: [], queueNote: 'This build has no order queue. A signal either opens a paper position inside the fences during a check or it does not.',
+        closedCount: p.positions.filter(x => x.status === 'closed').length,
+        killed: state.killed, lastCheckAt: p.lastCheckAt || null };
+    }
+    if (name === 'market_state') {
+      const requested = Array.isArray(args.symbols) ? args.symbols : [];
+      const symbols = [...new Set((requested.length ? requested : RESEARCH_SYMBOLS)
+        .map(cleanSymbol).filter(Boolean))].slice(0, 4);
+      if (!symbols.length) return { symbols: [], note: 'No valid or configured symbols. Market and Backtest accept a symbol the user types.' };
+      const { reads, dataErrors } = await marketFor(symbols);
+      return { source: 'unofficial public daily endpoint; latest price may be delayed',
+        symbols: buildPacket({ session: { name: 'chat-tool' }, reads }).symbols.map((x, i) => ({
+          ...x, latestReportedPrice: finiteOrNull(cache.get(symbols[i]).quote),
+          latestBarDate: cache.get(symbols[i]).raw.at(-1)?.date || null,
+          dataError: dataErrors[symbols[i]] ? cleanText(dataErrors[symbols[i]], 160) : null })) };
+    }
+    if (name === 'strategy_state') {
+      const { reads } = RESEARCH_SYMBOLS.length ? await marketFor(RESEARCH_SYMBOLS.slice(0, 20)) : { reads: [] };
+      return { strategy: STRATEGY_LABEL, placeholder: true, provenEdge: false,
+        fastEma: SETTINGS.fastEma, slowEma: SETTINGS.slowEma,
+        configuredSymbols: RESEARCH_SYMBOLS, lastCheckAt: loadPaper().lastCheckAt || null,
+        reads: buildPacket({ session: { name: 'chat-tool' }, reads }).symbols };
+    }
+    if (name === 'journal_recent') {
+      const limit = Math.min(10, Math.max(1, Math.floor(Number(args.limit)) || 5));
+      return { entries: loadPaper().journal.slice(0, limit).map(x => ({
+        at: cleanText(x.at, 40), level: cleanText(x.level, 30),
+        title: cleanText(x.title, 160), text: cleanText(x.text, 500) })) };
+    }
+    if (name === 'backtest_record') {
+      const sym = cleanSymbol(args.symbol) || RESEARCH_SYMBOLS[0];
+      if (!sym) return { error: 'No symbol was supplied and none is configured.' };
+      const range = ['1y','2y','5y','10y'].includes(args.range) ? args.range : '5y';
+      const testingCount = Math.min(10000, Math.max(1, Math.floor(Number(args.testingCount)) || 1));
+      const bars = closedDailyBars(await fetchDailyCandles(sym, range));
+      const d = backtest(bars, { testingCount });
+      return { symbol: sym, range, strategy: STRATEGY_LABEL, bars: bars.length,
+        from: bars[0]?.date || null, to: bars[bars.length - 1]?.date || null,
+        testingCount, tradesPerYear: d.tradesPerYear, all: d.all,
+        firstHalf: d.firstHalf, secondHalf: d.secondHalf,
+        openAtEnd: d.openAtEnd ? { entryDate: d.openAtEnd.entryDate,
+          entryPrice: d.openAtEnd.entryPrice, stopPrice: d.openAtEnd.stopPrice,
+          targetPrice: d.openAtEnd.targetPrice } : null,
+        warning: d.warning };
+    }
+    if (name === 'caps_rules') {
+      const m = modelStatus();
+      return { paperOnly: true, realOrders: 'absent; src/orders.mjs is a disabled stub',
+        killed: loadState().killed, fences: SETTINGS,
+        model: { provider: m.provider, keySet: m.keySet, models: m.models,
+          caps24h: m.caps24h, minuteCap: m.minuteCap, used24h: m.used24h,
+          chatTools: m.chatTools, maxToolRounds: m.maxToolRounds,
+          maxToolsPerRound: m.maxToolsPerRound, cooldowns: m.cooldowns },
+        rules: ['Closed daily bars fire signals.', 'The kill switch blocks entries while exit checks continue.',
+          'Chat tools are read only. No tool can place an order or change a cap.'] };
+    }
+    throw new Error('unknown read-only tool');
+  };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -300,11 +405,11 @@ const server = http.createServer(async (req, res) => {
         : { barsBySymbol: {}, quotes: {}, dataErrors: {} };
       const reads = readSymbols(RESEARCH_SYMBOLS, market.barsBySymbol, market.dataErrors);
       const packet = buildPacket({ session: { name: 'chat', emphasis: 'Answer one user question from closed daily bars.' }, reads });
-      const answer = await answerChat(packet, question, { local: localFacts() });
-      logStage('chat_answered', { provider: answer.provider, symbols: RESEARCH_SYMBOLS.length });
+      const answer = await answerChat(packet, question, { local: localFacts(), executeTool: makeChatToolExecutor(market) });
+      logStage('chat_answered', { provider: answer.provider, symbols: RESEARCH_SYMBOLS.length, toolRounds: answer.toolRounds || 0, toolsUsed: answer.toolsUsed || [] });
       return json(res, 200, { ...answer, answer: answer.explanation, packetSymbols: packet.symbols,
         dataErrors: market.dataErrors, computedAt: new Date().toISOString(),
-        privacy: 'A model receives public market facts and your question only. Your paper book is computed locally and never sent.' });
+        privacy: 'Chat starts with your question and a compact read-only tools menu. Code may return paper state or public market data the model asks for, never real account identifiers, tokens, passwords, or data paths.' });
     }
 
     return json(res, 404, { error: 'not found' });
@@ -352,7 +457,7 @@ async function scheduledExitCheck() {
   try {
     const symbols = [...new Set(open.map(x => x.symbol))];
     const market = await loadMarket(symbols);
-    const out = runCheck({ symbols, ...market, killed: true });
+    const out = runCheck({ symbols, ...market, killed: true, recordRead: false });
     if (out.exits?.length) logStage('paper_soft_exits', { exits: out.exits.length });
   } catch (e) { logStage('exit_check_failed', { error: String(e.message || e).slice(0,160) }); }
   finally { exitCheckRunning = false; }

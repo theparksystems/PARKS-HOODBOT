@@ -80,7 +80,7 @@ export function readSymbols(symbols, barsBySymbol = {}, dataErrors = {}) {
   });
 }
 
-export function runCheck({ symbols, barsBySymbol, quotes = {}, killed = false, dataErrors = {} }) {
+export function runCheck({ symbols, barsBySymbol, quotes = {}, killed = false, dataErrors = {}, recordRead = true }) {
   const p = loadPaper();
   if (p.corrupt) return { ok: false, error: 'paper book unreadable, failing closed' };
   const exits = checkSoftExits(p, quotes);
@@ -109,10 +109,11 @@ export function runCheck({ symbols, barsBySymbol, quotes = {}, killed = false, d
     p.positions.push(pos); p.seen[key] = true; opened.push(pos);
     note(p, 'entry', `Paper long ${symbol}`, `${sig.reason} Paper fill ${pos.entryPrice}, stop ${pos.stopPrice}, target ${pos.targetPrice}.`);
   }
-  p.lastCheckAt = new Date().toISOString();
-  p.lastReads = reads;
+  // The exit watcher checks only open symbols. It must not overwrite the
+  // configured-symbol read the Overview page labels as the latest check.
+  if (recordRead) { p.lastCheckAt = new Date().toISOString(); p.lastReads = reads; }
   save(p);
-  return { ok: true, paper: true, checkedAt: p.lastCheckAt, reads, opened, exits, dataErrors,
+  return { ok: true, paper: true, checkedAt: new Date().toISOString(), reads, opened, exits, dataErrors,
     book: { cash: p.cash, open: p.positions.filter(x => x.status === 'open') } };
 }
 

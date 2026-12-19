@@ -63,7 +63,7 @@ try {
   const run = await req('POST', '/api/run', {}, cookie);
   check('run with no symbols is a plain 400, nothing traded', run.status === 400);
   check('placeholder label is in status', /Placeholder/.test(status.body.strategy));
-  check('status is honest about no key and paper only', status.body.paperOnly === true && status.body.model.keySet === false && status.body.version === '1.02');
+  check('status is honest about no key and paper only', status.body.paperOnly === true && status.body.model.keySet === false && status.body.version === '1.03');
   const chat = await req('POST', '/api/chat', { question: 'Is the placeholder strategy proven?' }, cookie);
   check('no-key, no-symbol chat still answers honestly', chat.status === 200 && chat.body.provider === 'none' && /no proven edge/.test(chat.body.answer), JSON.stringify(chat.body));
   check('chat refuses an empty question', (await req('POST', '/api/chat', { question: '  ' }, cookie)).status === 400);

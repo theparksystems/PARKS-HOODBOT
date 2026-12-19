@@ -13,7 +13,7 @@
     "test": "node test/smoke.mjs && node test/platform.mjs"
   },
   "type": "module",
-  "version": "1.02",
+  "version": "1.03",
   "homepage": "https://github.com/theparksystems/PARKS-HOODBOT",
   "repository": {
     "type": "git",

@@ -183,7 +183,7 @@ The included EMA crossover is example code with no proven edge, not a recommenda
 <p class="lede">The server pulls daily bars, computes the signal, sizes paper positions inside fences you set, watches soft exits while it runs, and journals what happened. Replace one strategy file with your own rules when you are ready.</p>
 <div class="promise-grid">
 <div><b>No key still works</b>Data, math, paper book, exits, journal, backtest, and plain code answers need no AI account.</div>
-<div><b>Your book stays local</b>An optional model gets public market facts and your question. Positions, cash, orders, and account identifiers never travel.</div>
+<div><b>No data flood</b>Chat starts with your question and a compact read-only tools menu. Code returns only the paper state or public market data the model asks for, never real account identifiers or tokens.</div>
 <div><b>Honest backtest</b>Closed bars, next open fills, costs both sides, and the second half shown separately.</div>
 <div><b>Nothing phones home</b>No telemetry, no account with us, and no expiring service in the middle.</div>
 </div>
@@ -220,9 +220,9 @@ The included EMA crossover is example code with no proven edge, not a recommenda
 <section class="tabpage" id="page-talk" role="tabpanel" aria-labelledby="tab-talk" tabindex="0">
 <div class="card" style="border-top:0">
 <h2>Talk to the platform</h2>
-<p class="lede">Ask in plain words. Code computes the market facts first. With a free Gemini key, the chat model explains those facts. Without one, code answers the questions it can verify and says so instead of pretending to be an AI.</p>
+<p class="lede">Ask in plain words. With a free Gemini key, the first prompt carries only your question and a compact (tools) menu. If the model needs current facts, it asks code for specific read-only paper or public market data instead of receiving everything every time. Without one, code answers the questions it can verify and says so instead of pretending to be an AI.</p>
 <div id="modelLine">Model status loads with the platform.</div>
-<div class="notice"><b>Privacy boundary:</b> a model receives public market facts and the question you type. It never receives your positions, cash, orders, or account identifiers. Do not paste keys, passwords, or account details into chat.</div>
+<div class="notice"><b>Privacy boundary:</b> Gemini free terms may let Google use prompts and humans may read them. Chat tool results therefore stay limited to paper state and public market data. Real account identifiers, tokens, passwords, and data paths never enter a prompt. Do not paste secrets into chat.</div>
 <div class="starters" id="starters" aria-label="Starter questions">
 <button type="button">What does my paper book hold?</button>
 <button type="button">Is the placeholder strategy proven?</button>
@@ -279,17 +279,23 @@ The included EMA crossover is example code with no proven edge, not a recommenda
 </section>
 </div>
 </main>
-<footer>PARKS HOODBOT 1.02 · Paper trading only · Placeholder EMA crossover · MIT licensed<br>
+<footer>PARKS HOODBOT 1.03 · Paper trading only · Placeholder EMA crossover · MIT licensed<br>
 Free release, as is, without a support or update promise. Read the code before you rely on it. <a href="https://github.com/theparksystems/PARKS-HOODBOT">Source and detailed README</a></footer>
 </div>
 <script>
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const money=n=>Number.isFinite(Number(n))?'$'+Number(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):'n/a';
-const num=(n,d=2)=>Number.isFinite(Number(n))?Number(n).toFixed(d):'n/a';
-const pct=(n,d=1)=>Number.isFinite(Number(n))?Number(n).toFixed(d)+'%':'n/a';
+const numeric=n=>typeof n==='number'&&Number.isFinite(n)?n:(typeof n==='string'&&n.trim()!==''&&Number.isFinite(Number(n))?Number(n):null);
+const money=n=>numeric(n)===null?'n/a':'$'+numeric(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const num=(n,d=2)=>numeric(n)===null?'n/a':numeric(n).toFixed(d);
+const pct=(n,d=1)=>numeric(n)===null?'n/a':numeric(n).toFixed(d)+'%';
 const when=v=>{if(!v)return 'not yet';const d=new Date(v);return isNaN(d)?String(v):d.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})};
 let statusData=null,journalData=null,marketData=null,lastRun=null;
+// The server's real status shape is paper.open. The journal fallback exists
+// for older or partial responses, but a real empty array stays empty.
+const openPositions=()=>Array.isArray(statusData?.paper?.open)?statusData.paper.open:
+ (journalData?.positions||[]).filter(x=>x.status==='open');
+const closedCount=()=>numeric(statusData?.paper?.closedCount)??(journalData?.positions||[]).filter(x=>x.status==='closed').length;
 async function api(method,path,body){
  let r;
  try{r=await fetch(path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)})}
@@ -323,7 +329,7 @@ function renderStrip(){
  const s=statusData,p=s.paper||{};
  $('stripDot').classList.toggle('off',Boolean(s.killed||p.corrupt));
  $('stripText').textContent=(p.corrupt?'Paper book stopped':s.killed?'Paper entries paused':'Paper platform running')+
-  ' · '+(p.open?.length||0)+' open · '+(s.researchSymbols.length?s.researchSymbols.join(', '):'no symbols configured')+
+  ' · '+openPositions().length+' open · '+(s.researchSymbols.length?s.researchSymbols.join(', '):'no symbols configured')+
   ' · '+(s.model.keySet?'model key set':'no model key, code answers')+' · no real orders';
  $('stripKill').textContent=s.killed?'Entries on':'Kill switch';
 }
@@ -338,11 +344,11 @@ function stepHtml(){
 }
 function positionHtml(x){
  const lo=Number(x.stopPrice),hi=Number(x.targetPrice),entry=Number(x.entryPrice);
- const pos=hi>lo?Math.max(0,Math.min(100,(entry-lo)/(hi-lo)*100)):50;
+ const validLevels=[lo,hi,entry].every(Number.isFinite)&&hi>lo;const pos=validLevels?Math.max(0,Math.min(100,(entry-lo)/(hi-lo)*100)):50;
  return '<article class="pos"><div class="pos-top"><div class="pos-sym">'+esc(x.symbol)+'</div><span class="tag red">Paper long</span></div>'+
  '<p class="pos-why">'+esc(x.reason||'Opened by the placeholder rule.')+'</p>'+
  '<div class="levels"><div><div class="k">Soft stop</div><div class="v">'+money(x.stopPrice)+'</div></div><div><div class="k">Paper entry</div><div class="v">'+money(x.entryPrice)+'</div></div><div><div class="k">Soft target</div><div class="v">'+money(x.targetPrice)+'</div></div></div>'+
- '<div class="scale" aria-hidden="true"><span class="entry-mark" style="left:calc('+pos+'% - 2px)"></span></div><div class="scale-labels"><span>Stop</span><span>Entry</span><span>Target</span></div>'+
+ (validLevels?'<div class="scale" aria-hidden="true"><span class="entry-mark" style="left:calc('+pos+'% - 2px)"></span></div><div class="scale-labels"><span>Stop</span><span>Entry</span><span>Target</span></div>':'<p class="small">A level is missing from this paper record, so the page will not draw a guessed scale.</p>')+
  '<p class="small">'+esc(num(x.quantity,6))+' paper shares · entered '+esc(when(x.enteredAt))+' · signal bar '+esc(x.signalDate||'unknown')+
  (x.lastExitCheckAt?' · last exit check '+esc(when(x.lastExitCheckAt))+' at '+money(x.lastExitPrice):' · exit watcher has not checked this position yet')+
  '. Exits run while this server is up and data is reachable; a gap can jump past a level.</p></article>';
@@ -359,7 +365,7 @@ function reportHtml(r){
  (r.theory?'<br><br><b>Testable theory, not a trade:</b> '+esc(r.theory):'')+(r.note?'<br><br><span class="small">'+esc(r.note)+'</span>':'')+'</div>';
 }
 function renderOverview(){
- const s=statusData,p=s.paper||{},j=journalData||{},open=p.open||[];
+ const s=statusData,p=s.paper||{},j=journalData||{},open=openPositions();
  const state=p.corrupt?'Book <span class="red">stopped</span>':s.killed?'Entries <span class="red">paused</span>':!s.researchSymbols.length?'Ready to <span class="red">configure</span>':open.length?'Paper book <span class="red">open</span>':'Paper book <span class="red">flat</span>';
  const summary=p.corrupt?'The paper book file is unreadable, so the platform failed closed. It will not quietly start over. Stop the server, restore or move paper.json in the data directory, then restart.':
   s.killed?'The kill switch is on. New paper entries are blocked, while soft-exit checks keep running for anything already open.':
@@ -373,7 +379,7 @@ function renderOverview(){
  '<div class="btnrow"><button class="red" id="runBtn" type="button" '+(!s.researchSymbols.length||p.corrupt?'disabled':'')+'>Run paper check</button><button class="ghost" id="refreshBtn" type="button">Refresh book</button><button class="ghost" type="button" data-go="talk">Ask a question</button></div>'+
  (!s.researchSymbols.length?'<p class="small">Run paper check unlocks after RESEARCH_SYMBOLS is set and the server restarts. Nothing else is blocked.</p>':'')+
  '<div id="runResult" aria-live="polite">'+(lastRun?runResultHtml(lastRun):'')+'</div></div>'+
- '<div class="grid2"><div class="card"><h2>Paper positions</h2><p class="lede">Paper cash '+money(p.cash)+' · '+esc(p.closedCount||0)+' closed · exit checks every '+esc(s.settings.exitCheckMinutes)+' minutes while positions are open.</p>'+
+ '<div class="grid2"><div class="card"><h2>Paper positions</h2><p class="lede">Paper cash '+money(p.cash)+' · '+esc(closedCount())+' closed · exit checks every '+esc(s.settings.exitCheckMinutes)+' minutes while positions are open.</p>'+
  (open.length?open.map(positionHtml).join(''):'<div class="empty"><b>Flat.</b><br>No paper position is open, so no stop or target is armed. The platform does not need to be in something to be working.</div>')+'</div>'+
  '<div class="card"><h2>Latest read</h2><p class="lede">Closed daily bars only. An in-progress US session does not get to fire a signal.</p>'+readsHtml(lastRun?.reads||p.lastReads)+
  '<h3>Saved analysis</h3>'+reportHtml(s.latestReport)+'</div></div>'+
@@ -383,7 +389,7 @@ function renderOverview(){
  '<p class="small">Defaults are conservative placeholders, not advice. Change them in .env, then restart. A corrupt book fails closed, and the kill switch survives restarts when storage is durable.</p></div>'+
  '<div class="proof"><div class="kicker" style="color:#bbb">Honest label / Read this before the backtest</div><h2>Machinery included.<br><span>Edge is not.</span></h2>'+
  '<p>The EMA crossover exists so data, signals, paper fills, exits, journal entries, chat, and backtests run end to end before you write anything. It will whipsaw in sideways markets. Expect that, measure it, then replace src/strategy.mjs with rules you can defend.</p>'+
- '<div class="fences"><div><div class="k">Real orders</div><div class="v">None</div><div class="note">The order file is a disabled stub</div></div><div><div class="k">Model required</div><div class="v">No</div><div class="note">Code covers every decision</div></div><div><div class="k">Account data sent</div><div class="v">Never</div><div class="note">The packet is a whitelist</div></div><div><div class="k">Support promise</div><div class="v">None</div><div class="note">Free, MIT, and yours to fork</div></div></div></div>'+
+ '<div class="fences"><div><div class="k">Real orders</div><div class="v">None</div><div class="note">The order file is a disabled stub</div></div><div><div class="k">Model required</div><div class="v">No</div><div class="note">Code covers every decision</div></div><div><div class="k">Chat tools</div><div class="v">Read only</div><div class="note">Paper state or public data, on request</div></div><div><div class="k">Support promise</div><div class="v">None</div><div class="note">Free, MIT, and yours to fork</div></div></div></div>'+
  '<div class="card"><h2>Journal</h2><p class="lede">Entries and exits in the order the server saw them. Export it before you experiment if the record matters to you.</p>'+
  ((j.journal||[]).length?(j.journal.slice(0,12).map(x=>'<div class="item"><b>'+esc(x.title)+'</b> <span class="small">'+esc(when(x.at))+' · '+esc(x.level)+'</span><br>'+esc(x.text)+'</div>').join('')+
  ((j.journal||[]).length>12?'<details><summary>Show '+(j.journal.length-12)+' older entries</summary>'+j.journal.slice(12).map(x=>'<div class="item"><b>'+esc(x.title)+'</b> <span class="small">'+esc(when(x.at))+'</span><br>'+esc(x.text)+'</div>').join('')+'</details>':'')):
@@ -410,7 +416,7 @@ async function runCheck(){
 function renderModelLine(){
  const m=statusData.model;
  $('modelLine').textContent=m.keySet?
-  'Model configured · chat '+(m.provider==='cloudflare'?m.cloudflareModel:m.models.chat)+' · analysis '+m.models.analysis+' · '+m.used24h.chat+' of '+m.caps24h.chat+' chat calls in 24 hours':
+  'Model configured · chat '+(m.provider==='cloudflare'?m.cloudflareModel:m.models.chat)+' · analysis '+m.models.analysis+' · '+m.used24h.chat+' of '+m.caps24h.chat+' chat provider calls in 24 hours · tools only when asked':
   'No model key · code answers from computed facts · every paper trading feature still works';
  $('explainBtn').disabled=!statusData.researchSymbols.length;
  $('explainHint').textContent=statusData.researchSymbols.length?
@@ -430,9 +436,9 @@ async function sendChat(question){
  try{
   const d=await api('POST','/api/chat',{question:q});
   const who=d.provider==='none'?'Code answer':d.provider+' explanation';
-  const mode=(d.provider==='none'?'No model used':d.provider+' · '+(d.model||'configured model'))+' · facts computed '+when(d.computedAt)+(d.note?' · '+d.note:'');
+  const mode=(d.provider==='none'?'No model used':d.provider+' · '+(d.model||'configured model'))+((d.toolsUsed||[]).length?' · read-only tools: '+d.toolsUsed.join(', ')+' · '+d.toolRounds+' round'+(d.toolRounds===1?'':'s'):' · no tools needed')+' · facts computed '+when(d.computedAt)+(d.note?' · '+d.note:'');
   waiting.innerHTML='<span class="who">'+esc(who)+'</span>'+esc(d.answer||d.explanation)+
-   (d.localFacts?'<span class="local"><b>From your paper book, computed locally and never sent:</b><br>'+esc(d.localFacts)+'</span>':'')+
+   (d.localFacts?'<span class="local"><b>From your paper book, computed by code as a check:</b><br>'+esc(d.localFacts)+'</span>':'')+
    '<span class="mode">'+esc(mode)+'</span>';
   await refresh().catch(()=>{});
  }catch(e){
@@ -483,7 +489,7 @@ $('marketForm').onsubmit=async e=>{
   '<div class="legend"><span><span class="swatch"></span>Close</span><span><span class="swatch fast"></span>EMA'+esc(statusData.settings.fastEma)+' placeholder</span><span><span class="swatch slow"></span>EMA'+esc(statusData.settings.slowEma)+' placeholder</span></div>'+
   '<div class="quant">'+[['Bars',bars.length],['Closed for signals',marketData.closedBars],['EMA'+statusData.settings.fastEma,money(fast.at(-1))],['EMA'+statusData.settings.slowEma,money(slow.at(-1))]].map(x=>'<div><div class="k">'+esc(x[0])+'</div><div class="v">'+esc(x[1])+'</div></div>').join('')+'</div>'+
   '<p class="small" style="color:#ccc">'+esc(marketData.note)+' The EMA lines are example code, not a recommendation.</p></div>'+
-  '<details><summary>Latest ten daily bars as text</summary>'+bars.slice(-10).reverse().map(x=>'<div class="item"><b>'+esc(x.date)+'</b> · Open '+money(x.open)+' · High '+money(x.high)+' · Low '+money(x.low)+' · Close '+money(x.close)+' · Volume '+esc(Number(x.volume||0).toLocaleString())+'</div>').join('')+'</details>'+
+  '<details><summary>Latest ten daily bars as text</summary>'+bars.slice(-10).reverse().map(x=>'<div class="item"><b>'+esc(x.date)+'</b> · Open '+money(x.open)+' · High '+money(x.high)+' · Low '+money(x.low)+' · Close '+money(x.close)+' · Volume '+esc(numeric(x.volume)===null?'n/a':numeric(x.volume).toLocaleString())+'</div>').join('')+'</details>'+
   '<div class="btnrow"><button class="ghost" id="chartToBt" type="button">Backtest '+esc(marketData.symbol)+'</button></div>';
   $('chartToBt').onclick=()=>{$('btSymbol').value=marketData.symbol;selectTab('backtest')};
   requestAnimationFrame(drawChart);
@@ -558,7 +564,7 @@ function renderControls(){
  '<p class="small">Do not copy the words SYMBOLS,YOU,CHOOSE literally. Replace them with symbols you choose, separated by commas. Never commit .env. The full setting table is in the README.</p>'+
  '<h3>Move or reset the paper book</h3><p class="small">Stop the server first. The data directory above holds paper.json, state.json, model-usage.json, and any optional Robinhood token files. Back the folder up before you move or remove anything. There is deliberately no one-click erase button.</p></div>'+
  '<div class="card"><h2>Optional model</h2><p class="lede">'+(m.keySet?'A model lane is configured. Code still computes and decides everything; the model explains public facts.':'No key is set, and that is a complete setup. Add free Gemini only if you want richer explanations and chat.')+'</p>'+
- '<div class="status-grid" style="grid-template-columns:1fr 1fr"><div><div class="k">Analysis</div><div class="v">'+esc(m.models.analysis)+'</div></div><div><div class="k">Chat</div><div class="v">'+esc(m.models.chat)+'</div></div><div><div class="k">Caps</div><div class="v">'+esc(m.caps24h.analysis)+' analysis and '+esc(m.caps24h.chat)+' chat in 24 hours, '+esc(m.minuteCap)+' a minute total</div></div><div><div class="k">Backup</div><div class="v">'+(m.cloudflareSet?'Cloudflare configured':'Deterministic text')+'</div></div></div>'+
+ '<div class="status-grid" style="grid-template-columns:1fr 1fr"><div><div class="k">Analysis</div><div class="v">'+esc(m.models.analysis)+'</div></div><div><div class="k">Chat</div><div class="v">'+esc(m.models.chat)+'</div></div><div><div class="k">Caps</div><div class="v">'+esc(m.caps24h.analysis)+' analysis and '+esc(m.caps24h.chat)+' chat in 24 hours, '+esc(m.minuteCap)+' a minute total · '+esc(m.maxToolRounds||2)+' tool rounds, '+esc(m.maxToolsPerRound||3)+' reads a round</div></div><div><div class="k">Backup</div><div class="v">'+(m.cloudflareSet?'Cloudflare configured':'Deterministic text')+'</div></div></div>'+
  (m.cooldowns.length?m.cooldowns.map(c=>'<div class="error"><b>'+esc(c.lane)+' is paused until '+esc(when(c.until))+'.</b> '+esc(c.reason)+'</div>').join(''):'<p class="small">No model lane is in cooldown. A retired model, rejected key, rate limit, timeout, or malformed answer pauses that lane and names the setting to check instead of retrying forever.</p>')+
  '<ol class="small" style="font-size:14px;color:#111"><li>Sign in at <a href="https://aistudio.google.com/">Google AI Studio</a>.</li><li>Open the API key page and create a key in a project.</li><li>Put it on the GEMINI_API_KEY line in .env, or in host variables.</li><li>Restart, then ask one question on Talk and check the provider line under the answer.</li></ol>'+
  '<p class="small">Model names live in GEMINI_ANALYSIS_MODEL and GEMINI_CHAT_MODEL. If Google retires one, change the setting; you do not need a new release from us.</p></div></div>'+

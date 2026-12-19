@@ -18,7 +18,7 @@ dependencies to install.
 > that. This is not financial advice.
 
 The machinery is the product: the deterministic engine, the fences, the
-journal, the redacted model packet, and a backtest that does not hide costs
+journal, the read-only chat tools, and a backtest that does not hide costs
 or a weak second half. The edge, if you find one, is yours.
 
 ## Start in a few minutes
@@ -107,7 +107,8 @@ Closed bars -> strategy rule -> risk fences -> paper book -> journal
         |                                      |
         |                                      +-> scheduled soft-exit checks
         v
-Whitelisted public packet -> optional Gemini or Cloudflare -> explanation
+Scheduled analysis: whitelisted public packet -> optional model -> explanation
+Chat: question + (tools) menu -> model asks -> code reads -> model answers
         |
         +-> deterministic text when no model is available
 ```
@@ -117,18 +118,25 @@ The boundary is strict:
 - **Code owns facts and actions.** Data validation, indicators, signals,
   sizing, duplicate protection, paper fills, exits, journal entries,
   backtests, caps, and cooldowns are deterministic.
-- **A model owns language only.** It explains a finished packet, answers one
-  chat question from that packet, or offers at most one testable theory in a
+- **A model owns language only.** It explains a finished scheduled packet,
+  answers one chat question, or offers at most one testable theory in a
   scheduled analysis. It cannot place an order, change a fence, or rewrite
   the book.
-- **The paper book never travels.** The packet whitelist contains symbols,
+- **Chat does not flood the prompt.** The first prompt carries your question
+  and a compact `(tools)` menu, with no current market or paper data. If the
+  model needs facts, it emits the code `TOOLS`. Code then sends the available
+  read-only tool calls with your original query as the context for why data
+  is needed, the model picks, code executes only its allowlist, and the model
+  answers from those results.
+- **Tool results stay narrow.** The six reads cover paper positions and the
+  empty queue, market state, placeholder strategy state, recent journal
+  entries, a backtest summary, and caps and rules. Code caps chat at two tool
+  rounds and three tools a round, validates every name and argument, and
+  rebuilds results field by field. There is no order, kill-switch,
+  cap-changing, file, environment, or brokerage tool.
+- **Scheduled analysis stays public.** Its packet whitelist contains symbols,
   closed-bar values code computed, signal reasons, and headlines only if a
-  future fork supplies them. Positions, cash, orders, tokens, passwords, and
-  account identifiers are excluded. Chat also sends the question you type, so
-  do not paste secrets into it.
-- **Account answers stay local.** When you ask what the book holds, code
-  computes that answer on your server. If a model handled the question, the
-  page attaches the local facts afterward and labels where they came from.
+  future fork supplies them. It does not contain the paper book.
 - **Questions have no side effects.** Chat and explanations read symbols
   without running the paper book, so asking a question cannot open or close
   a position.
@@ -143,8 +151,9 @@ pretend otherwise.
   closed-bar read, the latest saved analysis, fences, and the journal.
 - **Talk** answers one question at a time. Without a key, code answers the
   questions it can verify about the book, exits, fences, setup, live orders,
-  data, and whether the placeholder is proven. With a key, the provider and
-  model appear under the answer. Chat has no memory across questions.
+  data, and whether the placeholder is proven. With a key, the provider,
+  model, and any read-only tools code actually ran appear under the answer.
+  Chat has no memory across questions.
 - **Market** charts daily closes and the placeholder EMA lines for a
   configured symbol or any symbol you type. It also provides the latest ten
   bars as text.
@@ -226,7 +235,7 @@ names, or terms, nothing that protects the paper book stops working.
 ## Optional: a free Gemini key from AI Studio
 
 At release time, the Gemini adapter had passed mock tests but the maintainers
-had not run a real key through version 1.02. Treat your first question as the
+had not run a real key through version 1.03. Treat your first question as the
 live check, and read the provider line under the answer. The platform fails
 back to deterministic text on anything unexpected.
 
@@ -262,8 +271,11 @@ The lanes stay separate so chat cannot starve analysis:
 ### Caps, cooldowns, and model retirements
 
 The platform persists its own attempt timestamps in `model-usage.json`: at
-most 12 analysis attempts and 100 chat attempts in 24 hours, and at most 4
-model attempts a minute across lanes. Restarts do not reset those caps. Other
+most 12 analysis attempts and 100 chat provider attempts in 24 hours, and at
+most 8 model attempts a minute across lanes. A chat question that needs tools
+normally uses three provider calls: menu, tool choice, and answer. A second
+tool round can bring it to five, and every call counts. Restarts do not reset
+those caps. Other
 programs sharing your key still count against Google's limit, which no local
 cap can see.
 
@@ -282,15 +294,21 @@ If Google retires or renames a model, set `GEMINI_ANALYSIS_MODEL` or
 `GEMINI_CHAT_MODEL` to a model your account can use and restart. You do not
 need a new release from us for a model-name change.
 
-Free-tier privacy is why the packet is redacted. Google's free terms may let
-prompts improve its products, and human reviewers may read them. The platform
-sends public market facts and, for chat, your question. If you fork this and
-widen the packet, that protection becomes yours to keep.
+Free-tier privacy deserves plain language: Google's free terms may let
+prompts improve its products, and human reviewers may read them. Scheduled
+analysis sends public market facts. Chat sends your question and, only when
+the model asks code for current facts, the specific paper state or public
+market data returned by a read-only tool. That can include simulated
+positions, paper cash, and journal entries. It never includes real account
+identifiers, brokerage tokens, passwords, API keys, or data paths, and text
+fields are scrubbed for common secret shapes before they travel. If you do
+not want paper state in a free-tier prompt, use the no-key path. If you fork
+this and widen the tools, that protection becomes yours to keep.
 
 ### Optional Cloudflare backup
 
 If `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are also set, a Gemini
-miss tries Cloudflare Workers AI once before deterministic text.
+miss tries Cloudflare Workers AI before deterministic text, using the same tools-menu protocol for chat.
 `CLOUDFLARE_MODEL` can replace the default model name, and
 `MODEL_PROVIDER=cloudflare` forces that provider. Most people should not need
 this backup; no key at all is simpler and complete.
@@ -404,7 +422,7 @@ Every `/api/` route except login and logout requires the owner session.
 | `GET /api/research/candles` | Daily bars for one symbol and range |
 | `GET /api/backtest` | Honest placeholder backtest for one symbol |
 | `POST /api/explain` | Explain and save the current market check |
-| `POST /api/chat` | One question; public packet plus locally computed book facts |
+| `POST /api/chat` | One question; compact tools menu, then at most two rounds of read-only paper or public reads |
 | `POST /api/kill` | Persist the kill switch |
 | `/api/mcp/*` | Optional Robinhood connection and tool names only |
 
@@ -417,7 +435,7 @@ npm run check
 
 The suites boot the real server on a throwaway data directory and use mocks
 for model providers. They cover the owner gate, setup errors, no-symbol and
-no-key paths, chat privacy, paper fills and fences, duplicate protection,
+no-key paths, the tools-menu protocol, write-tool refusal, tool caps, chat privacy, paper fills and fences, duplicate protection,
 soft exits, closed-bar handling, the backtest, packet redaction with poisoned
 input, both Gemini lanes, Cloudflare backup, retired-model and rate-limit
 cooldowns, malformed answers, and session timing. No test needs a key, an
@@ -450,7 +468,7 @@ src/config.mjs      .env, symbols, storage, kill switch
 src/research.mjs    Daily bars and closed-session handling
 src/strategy.mjs    Placeholder EMA crossover; replace this with your rules
 src/platform.mjs    Fences, paper book, soft exits, journal, backtest
-src/model.mjs       Redacted packet, Gemini, Cloudflare, caps, code chat
+src/model.mjs       Tools menu, redacted analysis packet, providers, caps, code chat
 src/mcp.mjs         Optional Robinhood OAuth and tool names
 src/orders.mjs      Disabled order stub, with the reasons
 test/               Network-free smoke and platform suites

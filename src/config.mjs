@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const APP_NAME = 'PARKS HOODBOT';
-export const APP_VERSION = '1.02';
+export const APP_VERSION = '1.03';
 
 // A tiny .env reader keeps the first run to "copy .env.example, fill in two
 // lines, npm start" on every operating system, with no dependency to install

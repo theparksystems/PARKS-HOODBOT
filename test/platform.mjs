@@ -77,7 +77,37 @@ check('no-key chat refuses invented answer', /won't invent/.test(deterministicCh
 _resetCalls(); captured=null;
 const chat=await answerChat(packet,'What do I hold?',{fetchFn:okFetch,env:{GEMINI_API_KEY:'test-key'},local});
 check('model chat attaches local facts afterward', chat.provider==='gemini' && /holds TEST/.test(chat.localFacts));
-check('paper book never enters model prompt', !/holds TEST|750\.00|Paper cash/.test(captured.opts.body), captured.opts.body);
+check('initial prompt has tools menu, no data flood', /\(tools\)/.test(captured.opts.body) && !/holds TEST|750\.00|Paper cash|\"close\":100/.test(captured.opts.body), captured.opts.body);
+// Tools-menu protocol with labeled mocks. No provider or network is touched.
+const sequence=answers=>{let i=0;const prompts=[];const fn=async(url,opts)=>{prompts.push(JSON.parse(opts.body).contents[0].parts[0].text);
+ const a=answers[Math.min(i++,answers.length-1)];return {ok:true,status:200,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify(a)}]}}]})}};fn.prompts=prompts;return fn};
+_resetCalls();
+let executed=[];
+let mock=sequence([{action:'tools',code:'TOOLS'},
+ {action:'call',tools:[{name:'place_order',args:{symbol:'TEST'}},{name:'paper_positions',args:{token:'nope'}},{name:'market_state',args:{symbols:['TEST'],password:'nope'}},{name:'journal_recent',args:{limit:2}},{name:'caps_rules',args:{}}]},
+ {action:'answer',explanation:'Code returned the paper book and market state.'}]);
+let toolChat=await answerChat(packet,'What do I hold and what is TEST doing?',{fetchFn:mock,env:{GEMINI_API_KEY:'test-key'},local,
+ executeTool:async(name,args)=>{executed.push({name,args});return name==='paper_positions'?{paperOnly:true,cash:750,open:[{symbol:'TEST',entryPrice:112.5}],queue:[]}:{tool:name,public:true}}});
+check('tools menu flow answers in three calls', toolChat.provider==='gemini' && toolChat.toolRounds===1 && toolChat.modelCalls===3, JSON.stringify(toolChat));
+check('catalog carries original query as context', /What do I hold and what is TEST doing/.test(mock.prompts[1]) && /Available tool calls/.test(mock.prompts[1]));
+check('order tool ignored and tools capped per round', executed.length===3 && !executed.some(x=>x.name==='place_order'), JSON.stringify(executed));
+check('tool arguments are whitelisted', !JSON.stringify(executed).includes('token') && !JSON.stringify(executed).includes('password'));
+check('paper state appears only after tool execution', !/112\.5|\"cash\":750/.test(mock.prompts[0]+mock.prompts[1]) && /112\.5/.test(mock.prompts[2]));
+check('tools used are transparent', toolChat.toolsUsed.join(',')==='paper_positions,market_state,journal_recent');
+_resetCalls(); executed=[];
+mock=sequence([{action:'tools',code:'TOOLS'},{action:'call',tools:[{name:'paper_positions',args:{}}]},
+ {action:'tools',code:'TOOLS'},{action:'call',tools:[{name:'journal_recent',args:{limit:3}}]},
+ {action:'answer',explanation:'Two rounds were enough.'}]);
+toolChat=await answerChat(packet,'Compare my book with recent journal entries',{fetchFn:mock,env:{GEMINI_API_KEY:'k'},local,
+ executeTool:async name=>{executed.push(name);return {tool:name}}});
+check('second tool round works and stops there', toolChat.toolRounds===2 && executed.join(',')==='paper_positions,journal_recent' && /cap is reached/.test(mock.prompts[4]));
+_resetCalls();
+mock=sequence([{action:'tools',code:'TOOLS'},{action:'call',tools:[{name:'place_order',args:{}},{name:'change_cap',args:{}}]}]);
+toolChat=await answerChat(packet,'Place an order and raise the cap',{fetchFn:mock,env:{GEMINI_API_KEY:'k'},local,executeTool:async()=>{throw new Error('must not execute')}});
+check('invalid or write tools fall back to code', toolChat.provider==='none' && /valid read-only/.test(toolChat.note));
+const beforeReads=loadPaper().lastReads;
+runCheck({symbols:['TEST'],barsBySymbol:{TEST:B},quotes:{},killed:true,recordRead:false});
+check('exit watcher does not overwrite latest configured read', JSON.stringify(loadPaper().lastReads)===JSON.stringify(beforeReads));
 _resetCalls(); let modelCalls=0;
 const retired=async()=>{modelCalls++;return {ok:false,status:404,json:async()=>({})}};
 const firstRetired=await explain(packet,{fetchFn:retired,env:{GEMINI_API_KEY:'k'},lane:'chat'});

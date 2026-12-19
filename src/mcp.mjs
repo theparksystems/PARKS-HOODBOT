@@ -196,7 +196,7 @@ export async function listTools() {
   if (toolsPromise) return toolsPromise;
   toolsPromise = (async () => {
     await mcpCall('initialize', { protocolVersion: '2025-03-26', capabilities: {},
-      clientInfo: { name: 'parks-hoodbot', version: '1.02' } });
+      clientInfo: { name: 'parks-hoodbot', version: '1.03' } });
     const out = await mcpCall('tools/list', {});
     const tools = (out.result && out.result.tools) || [];
     // Never cache an empty or failed list: it would poison the connection
