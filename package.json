@@ -1,6 +1,6 @@
 {
   "dependencies": {},
-  "description": "PARKS HOODBOT: free paper trading platform with a deterministic engine, risk fences, soft exits, an honest backtest, and optional Gemini explanations. Placeholder EMA crossover, no proven edge, no real orders.",
+  "description": "PARKS HOODBOT: free paper trading platform with a deterministic engine, risk fences, soft exits, an honest backtest, a bring your own CSV backtester with walk forward digests, and optional Gemini explanations. Placeholder EMA crossover, no proven edge, no real orders.",
   "engines": {
     "node": ">=20"
   },
@@ -8,12 +8,12 @@
   "name": "parks-hoodbot",
   "private": false,
   "scripts": {
-    "check": "node --check server.mjs && node --check src/config.mjs && node --check src/mcp.mjs && node --check src/research.mjs && node --check src/strategy.mjs && node --check src/orders.mjs && node --check src/platform.mjs && node --check src/model.mjs && node --check test/smoke.mjs && node --check test/platform.mjs",
+    "check": "node --check server.mjs && node --check src/config.mjs && node --check src/mcp.mjs && node --check src/research.mjs && node --check src/strategy.mjs && node --check src/orders.mjs && node --check src/platform.mjs && node --check src/model.mjs && node --check src/backtest.mjs && node --check test/smoke.mjs && node --check test/platform.mjs && node --check test/backtest.mjs",
     "start": "node server.mjs",
-    "test": "node test/smoke.mjs && node test/platform.mjs"
+    "test": "node test/smoke.mjs && node test/platform.mjs && node test/backtest.mjs"
   },
   "type": "module",
-  "version": "1.03",
+  "version": "1.04",
   "homepage": "https://github.com/theparksystems/PARKS-HOODBOT",
   "repository": {
     "type": "git",

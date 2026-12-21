@@ -21,6 +21,39 @@ The machinery is the product: the deterministic engine, the fences, the
 journal, the read-only chat tools, and a backtest that does not hide costs
 or a weak second half. The edge, if you find one, is yours.
 
+## New in 1.04: backtest your own CSV
+
+The Backtest page now takes your data, not ours. No market data ships
+with this product, and that is the point: your history is the only
+history worth testing your rules against, and it should never have to
+leave your machine to be tested.
+
+1. Export daily bars from wherever you keep them: a spreadsheet, your
+   broker, a data provider. The file needs one header row:
+   `date, open, high, low, close` (volume optional), one row per day.
+2. On the Backtest page, pick the file, pick the strategy (the only
+   built in one is the placeholder EMA crossover, labeled placeholder
+   because that is what it is), and press Import and run.
+3. The engine crunches the file and hands back a digest, not a sales
+   pitch: trades, win rate, expectancy, profit factor, total return,
+   max drawdown, a year by year split, and a walk forward split with
+   in sample and out of sample reported separately and never blended.
+
+Your file is processed in the request that carried it and is never
+written to disk. Nobody reads the lines; code computes every number,
+the same way twice, every time. An optional split date lets you choose
+where in sample ends and out of sample begins; the default is the
+middle of your file. The same frozen rules run on both sides, nothing
+is refit at the split, and that is stated on the result rather than
+hidden.
+
+Honest limits, because a backtest tool that oversells itself is worse
+than none: this tests one strategy, the placeholder, on daily bars.
+It will not make the placeholder good. Past results prove nothing
+about the future, and a small trade count proves very little about the
+past either. What it proves is whether a rule survived your own data
+with costs on. That is the question worth asking before any other.
+
 ## Start in a few minutes
 
 You need [Node.js](https://nodejs.org/) 20 or newer. Check with `node --version`.
@@ -158,7 +191,9 @@ pretend otherwise.
   configured symbol or any symbol you type. It also provides the latest ten
   bars as text.
 - **Backtest** leads with trade count and the second half, then shows every
-  closed trade if you ask for it.
+  closed trade if you ask for it. Since 1.04 it also imports a CSV of your
+  own daily bars and returns a walk forward digest (see "New in 1.04"
+  above).
 - **Controls** shows settings without secrets, storage, model caps and
   cooldowns, the kill switch, setup help, and the optional Robinhood
   connection.
@@ -212,6 +247,9 @@ The backtest does not offer switches for the uncomfortable parts:
   inside the bar is unknown.
 - Only one position in the tested symbol can be open at a time.
 - The first and second halves appear separately.
+- On imported CSVs, a walk forward split reports in sample and out of
+  sample separately, never blended, with expectancy, profit factor,
+  total return, max drawdown, and an annual split in the digest.
 - A position still open at the end is neither a win nor a loss.
 - The testing count stays visible. It does not change trades; it reminds you
   that the twentieth rule you try needs a higher bar than the first.
@@ -235,7 +273,7 @@ names, or terms, nothing that protects the paper book stops working.
 ## Optional: a free Gemini key from AI Studio
 
 At release time, the Gemini adapter had passed mock tests but the maintainers
-had not run a real key through version 1.03. Treat your first question as the
+had not run a real key through version 1.04. Treat your first question as the
 live check, and read the provider line under the answer. The platform fails
 back to deterministic text on anything unexpected.
 
@@ -423,6 +461,7 @@ Every `/api/` route except login and logout requires the owner session.
 | `GET /api/backtest` | Honest placeholder backtest for one symbol |
 | `POST /api/explain` | Explain and save the current market check |
 | `POST /api/chat` | One question; compact tools menu, then at most two rounds of read-only paper or public reads |
+| `POST /api/backtest/csv` | Import a CSV of your own daily bars and get the walk forward digest (1.04) |
 | `POST /api/kill` | Persist the kill switch |
 | `/api/mcp/*` | Optional Robinhood connection and tool names only |
 
@@ -436,7 +475,8 @@ npm run check
 The suites boot the real server on a throwaway data directory and use mocks
 for model providers. They cover the owner gate, setup errors, no-symbol and
 no-key paths, the tools-menu protocol, write-tool refusal, tool caps, chat privacy, paper fills and fences, duplicate protection,
-soft exits, closed-bar handling, the backtest, packet redaction with poisoned
+soft exits, closed-bar handling, the backtest, the CSV backtester against a
+synthetic fixture (parser, digest, walk forward split, metrics math), packet redaction with poisoned
 input, both Gemini lanes, Cloudflare backup, retired-model and rate-limit
 cooldowns, malformed answers, and session timing. No test needs a key, an
 account, or the network.

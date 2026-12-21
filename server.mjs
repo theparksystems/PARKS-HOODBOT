@@ -17,6 +17,7 @@ import { completeConnect, listTools, mcpStatus, parsePastedRedirect, startConnec
 import { closedDailyBars, fetchDailyCandles } from './src/research.mjs';
 import { STRATEGY_LABEL } from './src/strategy.mjs';
 import { SETTINGS, backtest, loadPaper, readSymbols, runCheck } from './src/platform.mjs';
+import { MAX_CSV_BYTES, parseBarsCsv, runCsvBacktest } from './src/backtest.mjs';
 import { answerChat, buildPacket, dueSession, explain, modelStatus } from './src/model.mjs';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -33,10 +34,10 @@ function json(res, status, value) {
     'X-Content-Type-Options': 'nosniff' });
   res.end(JSON.stringify(value));
 }
-function readBody(req) {
+function readBody(req, limit = 16384) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on('data', c => { size += c.length; if (size > 16384) reject(Object.assign(new Error('body too large'), { status: 413 })); else chunks.push(c); });
+    req.on('data', c => { size += c.length; if (size > limit) reject(Object.assign(new Error('body too large'), { status: 413 })); else chunks.push(c); });
     req.on('end', () => {
       if (!chunks.length) return resolve({});
       let value;
@@ -383,6 +384,22 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { symbol: sym.toUpperCase(), strategy: STRATEGY_LABEL,
         bars: bars.length, from: bars[0]?.date || null, to: bars[bars.length - 1]?.date || null,
         settings: SETTINGS, ...backtest(bars, { testingCount: count }) });
+    }
+
+    if (route === 'POST /api/backtest/csv') {
+      // Bring your own data: the browser sends the CSV text it read from
+      // the file the owner picked. The engine crunches it here, nobody
+      // reads the lines, and the file is never written to disk.
+      const body = await readBody(req, MAX_CSV_BYTES + 65536);
+      if (typeof body.csv !== 'string' || !body.csv.trim()) {
+        return json(res, 400, { error: 'Send { "csv": "<file text>" } with a header row: date, open, high, low, close.' });
+      }
+      const { bars, errors } = parseBarsCsv(body.csv);
+      const count = Math.min(10000, Math.max(1, Math.floor(Number(body.testingCount) || 1)));
+      const out = runCsvBacktest(bars, { splitDate: body.splitDate || null, testingCount: count });
+      logStage('csv_backtest', { bars: bars.length, trades: out.all.trades, rowErrors: errors.length });
+      return json(res, 200, { symbol: String(body.symbol || '').toUpperCase() || null,
+        source: 'owner imported CSV, not stored', rowErrors: errors.slice(0, 20), ...out });
     }
 
     if (route === 'POST /api/explain') {

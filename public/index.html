@@ -272,6 +272,20 @@ The included EMA crossover is example code with no proven edge, not a recommenda
 <p class="small">The testing count does not change the trades. It keeps the selection problem visible: the twentieth rule you try needs a higher bar than the first.</p>
 <div id="backtestBody" aria-live="polite"><div class="empty"><b>No backtest yet.</b><br>Choose a symbol and run one. The result will lead with trade count and the second half, not with the prettiest number.</div></div>
 </div>
+<div class="card">
+<h2>Backtest your own CSV</h2>
+<p class="lede">New in 1.04. Bring your own data: pick a CSV of daily bars from your computer, and the engine crunches it here. Nobody reads the lines, the file is never stored, and no market data ships with this product, so your file is the only data this test will ever see.</p>
+<div class="truth"><strong>Your file, your numbers</strong>The CSV needs a header row: <code>date, open, high, low, close</code> (volume optional). One row per day. Results are a digest, not a promise: past results prove nothing about the future.</div>
+<form id="csvForm" class="formgrid">
+<div><label for="csvFile">CSV file from your computer</label><input id="csvFile" type="file" accept=".csv,text/csv"></div>
+<div><label for="csvStrategy">Strategy</label><select id="csvStrategy"><option value="ema-placeholder" selected>Placeholder EMA crossover (example code, no proven edge)</option></select></div>
+<div><label for="csvSplit">Walk forward split date (optional)</label><input id="csvSplit" type="date"></div>
+<div><label for="csvCount">Rules tried so far</label><input id="csvCount" type="number" min="1" max="10000" step="1" value="1"></div>
+<button class="red" type="submit" id="csvBtn">Import and run</button>
+</form>
+<p class="small">The only built in strategy is the placeholder EMA crossover, labeled placeholder because that is what it is. The walk forward split runs the same frozen rules on both sides and reports in sample and out of sample separately. They are never blended.</p>
+<div id="csvBody" aria-live="polite"><div class="empty"><b>No CSV backtest yet.</b><br>Import a file and the digest will show trades, win rate, expectancy, profit factor, total return, max drawdown, the annual split, and the walk forward lines.</div></div>
+</div>
 </section>
 
 <section class="tabpage" id="page-controls" role="tabpanel" aria-labelledby="tab-controls" tabindex="0">
@@ -279,7 +293,7 @@ The included EMA crossover is example code with no proven edge, not a recommenda
 </section>
 </div>
 </main>
-<footer>PARKS HOODBOT 1.03 · Paper trading only · Placeholder EMA crossover · MIT licensed<br>
+<footer>PARKS HOODBOT 1.04 · Paper trading only · Placeholder EMA crossover · MIT licensed<br>
 Free release, as is, without a support or update promise. Read the code before you rely on it. <a href="https://github.com/theparksystems/PARKS-HOODBOT">Source and detailed README</a></footer>
 </div>
 <script>
@@ -539,6 +553,34 @@ $('backtestForm').onsubmit=async e=>{
   ((d.trades||[]).length?'<details><summary>Every closed trade ('+d.trades.length+')</summary>'+d.trades.map(t=>'<div class="trade"><div><span class="k">Entry</span>'+esc(t.entryDate)+'<br>'+money(t.entryPrice)+'</div><div><span class="k">Exit</span>'+esc(t.exitDate)+'<br>'+money(t.exitPrice)+'</div><div><span class="k">Reason</span>'+esc(t.exitReason)+'</div><div><span class="k">Return</span><b class="'+(t.returnPct>0?'up':'down')+'">'+pct(t.returnPct,2)+'</b></div></div>').join('')+'</details>':'');
  }catch(err){if(!handleAuth(err))$('backtestBody').innerHTML='<div class="error" role="alert"><b>Backtest unavailable.</b> '+esc(err.message)+' The platform did not substitute stale or invented bars.</div>'}
  finally{$('btBtn').disabled=false;$('btBtn').textContent='Run backtest';$('backtestBody').removeAttribute('aria-busy')}
+};
+function digestCells(label,s){
+ if(!s||!s.trades)return '<div class="empty"><b>'+esc(label)+': no closed trades.</b><br>That is a result. It does not support a claim in either direction.</div>';
+ return '<h3>'+esc(label)+'</h3><div class="fences">'+
+ [['Trades',s.trades,'Closed trades in this window'],['Win rate',pct(s.winRate,1),'Share of trades above zero'],['Expectancy',pct(s.expectancyPct,3),'Mean a trade, after costs'],['Profit factor',s.profitFactor??'not defined','Gross wins over gross losses'],['Total return',pct(s.totalReturnPct,2),'At 25% of the running balance a trade'],['Max drawdown',pct(s.maxDrawdownPct,2),'Worst peak to trough on that curve']]
+ .map(x=>'<div><div class="k">'+esc(x[0])+'</div><div class="v">'+esc(x[1])+'</div><div class="note">'+esc(x[2])+'</div></div>').join('')+'</div>';
+}
+$('csvForm').onsubmit=async e=>{
+ e.preventDefault();
+ const f=$('csvFile').files[0];
+ if(!f){$('csvBody').innerHTML='<div class="error" role="alert">Choose a CSV file first. The platform ships no market data and will not invent any.</div>';return}
+ if(f.size>10*1024*1024){$('csvBody').innerHTML='<div class="error" role="alert">That file is over the 10 MB import limit.</div>';return}
+ $('csvBtn').disabled=true;$('csvBtn').textContent='Crunching your file…';$('csvBody').setAttribute('aria-busy','true');
+ try{
+  const text=await f.text();
+  const d=await api('POST','/api/backtest/csv',{csv:text,splitDate:$('csvSplit').value||null,testingCount:$('csvCount').value||1});
+  const annual=Object.entries(d.all?.annualReturnsPct||{});
+  $('csvBody').innerHTML='<div class="hero" style="margin-top:16px"><div class="kicker">YOUR IMPORT / '+esc(d.from||'no bars')+' to '+esc(d.to||'no bars')+' / '+esc(d.bars)+' daily bars</div><div class="state">'+esc(d.all?.trades||0)+' <span class="red">trades</span></div><p>'+esc(d.warning)+'</p><p class="paperline">PLACEHOLDER EMA CROSSOVER · SPLIT '+esc(d.splitDate)+' · TESTING COUNT '+esc(d.testingCount)+'</p></div>'+
+  digestCells('Full period',d.all)+
+  (annual.length?'<h3>Annual split</h3><div class="fences">'+annual.map(([y,v])=>'<div><div class="k">'+esc(y)+'</div><div class="v">'+esc(pct(v,2))+'</div><div class="note">Equity change that year</div></div>').join('')+'</div>':'')+
+  digestCells('Walk forward: in sample',d.walkForward?.inSample)+
+  digestCells('Walk forward: out of sample',d.walkForward?.outOfSample)+
+  '<div class="notice"><b>Walk forward, honestly:</b> '+esc(d.walkForward?.note||'')+'</div>'+
+  ((d.rowErrors||[]).length?'<p class="small">'+esc(d.rowErrors.length)+' row(s) could not be read as daily bars and were skipped: '+esc(d.rowErrors[0])+'</p>':'')+
+  '<details><summary>The digest, as text</summary><pre>'+esc(d.digest||'')+'</pre></details>'+
+  ((d.trades||[]).length?'<details><summary>Every closed trade ('+d.trades.length+')</summary>'+d.trades.map(t=>'<div class="trade"><div><span class="k">Entry</span>'+esc(t.entryDate)+'<br>'+money(t.entryPrice)+'</div><div><span class="k">Exit</span>'+esc(t.exitDate)+'<br>'+money(t.exitPrice)+'</div><div><span class="k">Reason</span>'+esc(t.exitReason)+'</div><div><span class="k">Return</span><b class="'+(t.returnPct>0?'up':'down')+'">'+pct(t.returnPct,2)+'</b></div></div>').join('')+'</details>':'');
+ }catch(err){if(!handleAuth(err))$('csvBody').innerHTML='<div class="error" role="alert"><b>CSV backtest unavailable.</b> '+esc(err.message)+'</div>'}
+ finally{$('csvBtn').disabled=false;$('csvBtn').textContent='Import and run';$('csvBody').removeAttribute('aria-busy')}
 };
 function renderControls(){
  const s=statusData,m=s.model;
