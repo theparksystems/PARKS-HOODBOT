@@ -21,6 +21,17 @@ The machinery is the product: the deterministic engine, the fences, the
 journal, the read-only chat tools, and a backtest that does not hide costs
 or a weak second half. The edge, if you find one, is yours.
 
+## Fixed in 1.05: the CSV importer reads real exports
+
+The 1.04 importer split each line on commas, so a quoted number with a
+thousands separator ("1,001.23") shifted every column after it and the
+backtest ran on the wrong prices with no error. 1.05 parses quoted
+fields properly, reads semicolon and tab delimited files, accepts
+currency signs and thousands separators, reads US dates (01/02/2024)
+as the day written in any timezone, and reports a row it cannot read
+honestly instead of shifting it. If your 1.04 digest came from a file
+with quoted numbers, run it again on 1.05.
+
 ## New in 1.04: backtest your own CSV
 
 The Backtest page now takes your data, not ours. No market data ships
@@ -31,6 +42,8 @@ leave your machine to be tested.
 1. Export daily bars from wherever you keep them: a spreadsheet, your
    broker, a data provider. The file needs one header row:
    `date, open, high, low, close` (volume optional), one row per day.
+   Comma, semicolon, and tab delimited files all read; quoted fields,
+   thousands separators, currency signs, and US or ISO dates are fine.
 2. On the Backtest page, pick the file, pick the strategy (the only
    built in one is the placeholder EMA crossover, labeled placeholder
    because that is what it is), and press Import and run.
@@ -273,7 +286,7 @@ names, or terms, nothing that protects the paper book stops working.
 ## Optional: a free Gemini key from AI Studio
 
 At release time, the Gemini adapter had passed mock tests but the maintainers
-had not run a real key through version 1.04. Treat your first question as the
+had not run a real key through version 1.05. Treat your first question as the
 live check, and read the provider line under the answer. The platform fails
 back to deterministic text on anything unexpected.
 
@@ -461,7 +474,7 @@ Every `/api/` route except login and logout requires the owner session.
 | `GET /api/backtest` | Honest placeholder backtest for one symbol |
 | `POST /api/explain` | Explain and save the current market check |
 | `POST /api/chat` | One question; compact tools menu, then at most two rounds of read-only paper or public reads |
-| `POST /api/backtest/csv` | Import a CSV of your own daily bars and get the walk forward digest (1.04) |
+| `POST /api/backtest/csv` | Import a CSV of your own daily bars and get the walk forward digest (1.04, importer fixed in 1.05) |
 | `POST /api/kill` | Persist the kill switch |
 | `/api/mcp/*` | Optional Robinhood connection and tool names only |
 

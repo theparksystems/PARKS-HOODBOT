@@ -274,8 +274,8 @@ The included EMA crossover is example code with no proven edge, not a recommenda
 </div>
 <div class="card">
 <h2>Backtest your own CSV</h2>
-<p class="lede">New in 1.04. Bring your own data: pick a CSV of daily bars from your computer, and the engine crunches it here. Nobody reads the lines, the file is never stored, and no market data ships with this product, so your file is the only data this test will ever see.</p>
-<div class="truth"><strong>Your file, your numbers</strong>The CSV needs a header row: <code>date, open, high, low, close</code> (volume optional). One row per day. Results are a digest, not a promise: past results prove nothing about the future.</div>
+<p class="lede">New in 1.04, importer fixed in 1.05. Bring your own data: pick a CSV of daily bars from your computer, and the engine crunches it here. Nobody reads the lines, the file is never stored, and no market data ships with this product, so your file is the only data this test will ever see.</p>
+<div class="truth"><strong>Your file, your numbers</strong>The CSV needs a header row: <code>date, open, high, low, close</code> (volume optional). One row per day. Comma, semicolon, and tab files all read, quoted fields and thousands separators included (1.05). Results are a digest, not a promise: past results prove nothing about the future.</div>
 <form id="csvForm" class="formgrid">
 <div><label for="csvFile">CSV file from your computer</label><input id="csvFile" type="file" accept=".csv,text/csv"></div>
 <div><label for="csvStrategy">Strategy</label><select id="csvStrategy"><option value="ema-placeholder" selected>Placeholder EMA crossover (example code, no proven edge)</option></select></div>
@@ -293,7 +293,7 @@ The included EMA crossover is example code with no proven edge, not a recommenda
 </section>
 </div>
 </main>
-<footer>PARKS HOODBOT 1.04 · Paper trading only · Placeholder EMA crossover · MIT licensed<br>
+<footer>PARKS HOODBOT 1.05 · Paper trading only · Placeholder EMA crossover · MIT licensed<br>
 Free release, as is, without a support or update promise. Read the code before you rely on it. <a href="https://github.com/theparksystems/PARKS-HOODBOT">Source and detailed README</a></footer>
 </div>
 <script>

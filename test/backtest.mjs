@@ -91,5 +91,55 @@ const withBad = csv.split('\n'); withBad[10] = 'not-a-date,x,x,x,x,x';
 const parsed2 = parseBarsCsv(withBad.join('\n'));
 check('bad row reported and skipped', parsed2.errors.length === 1 && parsed2.bars.length === 779);
 
+// Messy real world exports (1.05). The 1.04 parser split naively on
+// commas, so a quoted "1,001.23" shifted every later column and the
+// backtest ran on wrong numbers with no error. These pin the fix.
+function messyCsv(mutate) {
+  const rows = [['date', 'open', 'high', 'low', 'close', 'volume']];
+  for (let i = 0; i < 40; i++) {
+    const d = new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10);
+    rows.push([d, '1001.23', '1011.24', '991.22', '1001.23', '1000000']);
+  }
+  return mutate(rows);
+}
+const plainRows = rows => rows.map(r => r.join(',')).join('\n');
+const q = parseBarsCsv(messyCsv(rows => rows.map((r, i) => i === 0 ? r.join(',')
+  : [r[0], '"1,001.23"', '"1,011.24"', '"991.22"', '"1,001.23"', '"1,000,000"'].join(',')).join('\n')));
+check('quoted thousands separators keep their columns',
+  q.errors.length === 0 && q.bars[0].close === 1001.23 && q.bars[0].low === 991.22 && q.bars[0].volume === 1000000,
+  JSON.stringify(q.bars[0]));
+const dol = parseBarsCsv(messyCsv(rows => rows.map((r, i) => i === 0 ? r.join(',')
+  : [r[0], '$' + r[1], '$' + r[2], '$' + r[3], '$' + r[4], r[5]].join(',')).join('\n')));
+check('dollar signed prices parse', dol.errors.length === 0 && dol.bars[0].close === 1001.23);
+const semi = parseBarsCsv(messyCsv(rows => rows.map(r => r.join(';')).join('\n')));
+check('semicolon delimited file parses', semi.errors.length === 0 && semi.bars.length === 40 && semi.bars[0].close === 1001.23);
+const semiDec = parseBarsCsv(messyCsv(rows => rows.map((r, i) => i === 0 ? r.join(';')
+  : [r[0], '1.001,23', '1.011,24', '991,22', '1.001,23', '1000000'].join(';')).join('\n')));
+check('semicolon file with decimal commas parses', semiDec.errors.length === 0 && semiDec.bars[0].close === 1001.23,
+  JSON.stringify(semiDec.bars[0]));
+const tabbed = parseBarsCsv(messyCsv(rows => rows.map(r => r.join('\t')).join('\n')));
+check('tab delimited file parses', tabbed.errors.length === 0 && tabbed.bars.length === 40);
+const usd = parseBarsCsv(messyCsv(rows => rows.map((r, i) => i === 0 ? r.join(',')
+  : [`${r[0].slice(5, 7)}/${r[0].slice(8, 10)}/${r[0].slice(0, 4)}`, r[1], r[2], r[3], r[4], r[5]].join(',')).join('\n')));
+check('US dates land on the written day in any timezone',
+  usd.bars[0].date === '2024-01-01' && usd.bars[39].date === '2024-02-09', usd.bars[0].date);
+check('plain file still parses after the messy fixes',
+  parseBarsCsv(messyCsv(plainRows)).bars.length === 40);
+// Unquoted thousands cannot be told apart from extra columns, so those
+// rows are reported as errors instead of silently shifting. 40 bad rows
+// (Jan 2024, unquoted volume) sit over 40 good rows (Mar 2024) so the
+// file still parses and the split is visible.
+const mixed = ['date,open,high,low,close,volume'];
+for (let i = 0; i < 40; i++) {
+  const jan = new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10);
+  mixed.push(`${jan},100,101,99,100,1,000,000`);
+  const mar = new Date(Date.UTC(2024, 2, 1 + i)).toISOString().slice(0, 10);
+  mixed.push(`${mar},100,101,99,100,1000000`);
+}
+const unq = parseBarsCsv(mixed.join('\n'));
+check('unquoted thousands rows are reported, never silently shifted',
+  unq.errors.length === 40 && unq.bars.length === 40 && unq.bars[0].date === '2024-03-01',
+  `errors=${unq.errors.length} bars=${unq.bars.length} first=${unq.bars[0] && unq.bars[0].date}`);
+
 console.log(`backtest suite: ${passed} checks passed`);
 if (process.exitCode) console.error('backtest suite: FAILURES above');

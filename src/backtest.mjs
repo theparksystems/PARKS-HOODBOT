@@ -30,11 +30,82 @@ export const SIZE_PCT = 25;   // digest equity curve sizing, stated on the diges
 
 const REQUIRED = ['date', 'open', 'high', 'low', 'close'];
 
+// Split one CSV line on a delimiter, honoring double quoted fields:
+// a quoted field may contain the delimiter, and "" inside one is a
+// literal quote. Returns the fields trimmed, quotes removed.
+function splitCsvLine(line, delim) {
+  const cells = [];
+  let cur = '', quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') { cur += '"'; i++; }
+        else quoted = false;
+      } else cur += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === delim) { cells.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  cells.push(cur);
+  return cells.map(c => c.trim());
+}
+
+// Pick the delimiter from the header line: comma, semicolon, or tab.
+// European Excel exports semicolon files; a naive comma split on those
+// reads the whole header as one column and refuses a good file.
+function detectDelimiter(headerLine) {
+  for (const delim of [',', ';', '\t']) {
+    const names = splitCsvLine(headerLine, delim).map(h => h.toLowerCase());
+    if (REQUIRED.every(n => names.includes(n))) return delim;
+  }
+  return ',';
+}
+
+// Read one numeric cell the way real exports write numbers: optional
+// currency sign, thousands separators, and (in semicolon or tab files)
+// a decimal comma. Before 1.05 a naive comma split shifted every column
+// after a quoted "1,234.56" and the backtest ran on the wrong numbers
+// with no error at all; that silent corruption is what this prevents.
+function parseCsvNumber(cell, delim) {
+  if (cell === undefined || cell === null) return NaN;
+  let s = String(cell).trim().replace(/[$€£\s]/g, '');
+  if (!s) return NaN;
+  if (delim !== ',') {
+    if (/^-?\d{1,3}(\.\d{3})+,\d+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^-?\d+,\d+$/.test(s)) s = s.replace(',', '.');
+    else s = s.replace(/,/g, '');
+  } else {
+    s = s.replace(/,/g, '');
+  }
+  return Number(s);
+}
+
+// Read a date cell as a UTC calendar day. ISO (2024-01-02) and US
+// (01/02/2024) forms are parsed by hand in UTC: Date.parse reads the US
+// form in the server's local timezone, so the same file landed a day
+// early on a machine east of UTC and its annual split moved with it.
+// Anything else falls back to Date.parse, as before.
+function parseCsvDate(raw) {
+  if (!raw) return NaN;
+  const s = String(raw).trim();
+  let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3]);
+  m = s.match(/^(\d{1,2})[/](\d{1,2})[/](\d{4})/);
+  if (m) return Date.UTC(+m[3], +m[1] - 1, +m[2]);
+  return Date.parse(s);
+}
+
+const HEADER_ALIASES = { date: ['date', 'time', 'timestamp', 'day'], volume: ['volume', 'vol'] };
+
 // Parse a CSV of daily bars. Header row required, names case insensitive:
-// date, open, high, low, close, and volume if you have it. Dates may be
-// YYYY-MM-DD or any string Date.parse understands. Rows may be in any
-// order; they come back sorted oldest first, duplicate dates keep the
-// last row. Bad rows are collected as errors, never silently dropped.
+// date, open, high, low, close, and volume if you have it. Comma,
+// semicolon, and tab delimited files all read; quoted fields may contain
+// the delimiter. Numbers may carry a currency sign or thousands
+// separators. Dates may be YYYY-MM-DD or MM/DD/YYYY; anything else
+// Date.parse understands still works. Rows may be in any order; they
+// come back sorted oldest first, duplicate dates keep the last row.
+// Bad rows are collected as errors, never silently dropped.
 export function parseBarsCsv(text) {
   if (typeof text !== 'string' || !text.trim()) {
     throw Object.assign(new Error('The CSV is empty. Choose a file with a header row and one row per day.'), { status: 400 });
@@ -42,25 +113,37 @@ export function parseBarsCsv(text) {
   if (Buffer.byteLength(text, 'utf8') > MAX_CSV_BYTES) {
     throw Object.assign(new Error('That CSV is over the 10 MB import limit.'), { status: 413 });
   }
-  const lines = text.split(/\r?\n/).filter(l => l.trim().length);
-  const header = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/^"|"$/g, ''));
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim().length);
+  const delim = detectDelimiter(lines[0]);
+  const header = splitCsvLine(lines[0], delim).map(h => h.toLowerCase());
   const col = {};
   for (const name of REQUIRED) {
-    col[name] = header.indexOf(name);
+    const aliases = HEADER_ALIASES[name] || [name];
+    col[name] = header.findIndex(h => aliases.includes(h));
     if (col[name] < 0) {
       throw Object.assign(new Error(`The CSV needs a "${name}" column. Found: ${header.join(', ') || '(nothing)'}.`), { status: 400 });
     }
   }
-  col.volume = header.indexOf('volume');
+  const volAliases = HEADER_ALIASES.volume;
+  col.volume = header.findIndex(h => volAliases.includes(h));
   const byDate = new Map();
   const errors = [];
   for (let i = 1; i < lines.length; i++) {
-    const cells = lines[i].split(',').map(c => c.trim().replace(/^"|"$/g, ''));
+    const cells = splitCsvLine(lines[i], delim);
+    // More filled cells than the header has columns means something
+    // unquoted contained the delimiter (an unquoted 1,000,000 is the
+    // classic). Guessing which cells merged would corrupt the numbers,
+    // so the row is reported instead. A trailing empty cell is fine.
+    if (cells.length > header.length && cells.slice(header.length).some(c => c !== '')) {
+      errors.push(`line ${i + 1}: more fields than the header has columns; quote numbers that contain the delimiter`);
+      continue;
+    }
     const rawDate = cells[col.date];
-    const t = Date.parse(rawDate);
-    const o = Number(cells[col.open]), h = Number(cells[col.high]),
-          l = Number(cells[col.low]), c = Number(cells[col.close]);
-    const v = col.volume >= 0 && cells[col.volume] !== '' ? Number(cells[col.volume]) : null;
+    const t = parseCsvDate(rawDate);
+    const o = parseCsvNumber(cells[col.open], delim), h = parseCsvNumber(cells[col.high], delim),
+          l = parseCsvNumber(cells[col.low], delim), c = parseCsvNumber(cells[col.close], delim);
+    const v = col.volume >= 0 && cells[col.volume] !== '' && cells[col.volume] !== undefined
+      ? parseCsvNumber(cells[col.volume], delim) : null;
     if (!rawDate || !Number.isFinite(t) || ![o, h, l, c].every(Number.isFinite) ||
         o <= 0 || h <= 0 || l <= 0 || c <= 0 || (v !== null && !Number.isFinite(v))) {
       errors.push(`line ${i + 1}: could not read that row as a daily bar`);
@@ -72,7 +155,8 @@ export function parseBarsCsv(text) {
   }
   const bars = [...byDate.values()].sort((a, b) => a.t - b.t);
   if (bars.length < 30) {
-    throw Object.assign(new Error(`Only ${bars.length} readable daily bars. The placeholder needs at least 30 to warm up its slow EMA, and a backtest wants far more than that to mean anything.`), { status: 400 });
+    const why = errors.length ? ` First problems: ${errors.slice(0, 3).join('; ')}.` : '';
+    throw Object.assign(new Error(`Only ${bars.length} readable daily bars. The placeholder needs at least 30 to warm up its slow EMA, and a backtest wants far more than that to mean anything.${why}`), { status: 400 });
   }
   return { bars, errors };
 }
